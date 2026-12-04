@@ -337,7 +337,7 @@
 }
 
 #view-lagerkontroll .lk-group-list-body {
-  max-height: 520px;
+  max-height: calc(100vh - 300px);
   overflow-y: auto;
 }
 

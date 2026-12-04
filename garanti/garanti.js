@@ -1002,7 +1002,7 @@
             </div>
           </div>
 
-          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[680px]">
+          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-290px)] min-h-[420px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
