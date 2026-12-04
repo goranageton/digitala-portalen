@@ -190,41 +190,41 @@
       </div>
 
       <!-- Huvudflikar -->
-      <nav class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 overflow-x-auto max-w-full">
-        <button type="button" onclick="switchTab('links')" id="tab-links" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow shrink-0">
+      <nav class="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800/90 p-1.5 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 max-w-full">
+        <button type="button" onclick="switchTab('links')" id="tab-links" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-brand-600 text-white shadow shrink-0">
           <i class="fa-solid fa-compass"></i>
           <span>Länkar</span>
         </button>
-        <button type="button" onclick="switchTab('guides')" id="tab-guides" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('guides')" id="tab-guides" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-book-open"></i>
           <span>Lathundar & Guider</span>
         </button>
-        <button type="button" onclick="switchTab('notes')" id="tab-notes" class="relative px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('notes')" id="tab-notes" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-bell"></i>
           <span>Anteckningar & Larm</span>
           <span id="active-alarms-badge" class="hidden px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-amber-500 text-white">0</span>
         </button>
-        <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-boxes-stacked"></i>
           <span>Rekond</span>
         </button>
-        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-shield-halved text-amber-400"></i>
           <span>Garanti</span>
         </button>
-        <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-chart-column"></i>
           <span>Antal rekondade</span>
         </button>
-        <button type="button" onclick="switchTab('licensslut')" id="tab-licensslut" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('licensslut')" id="tab-licensslut" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-pills text-teal-400"></i>
           <span>Licensslut</span>
         </button>
-        <button type="button" onclick="switchTab('convert')" id="tab-convert" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('convert')" id="tab-convert" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-arrows-rotate text-indigo-400"></i>
           <span>Konvertera</span>
         </button>
-        <button type="button" onclick="switchTab('game')" id="tab-game" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+        <button type="button" onclick="switchTab('game')" id="tab-game" class="relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-gamepad text-purple-400"></i>
           <span>Spel</span>
         </button>
@@ -3002,7 +3002,7 @@
         if (!view || !btn) return;
         if (t === tab) {
           view.classList.remove('hidden');
-          btn.className = 'relative px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow shrink-0';
+          btn.className = 'relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-brand-600 text-white shadow shrink-0';
           if (t === 'inventory') {
             setTimeout(() => document.getElementById('inv-scan-input')?.focus(), 80);
           } else if (t === 'garanti') {
@@ -3026,7 +3026,7 @@
           }
         } else {
           view.classList.add('hidden');
-          btn.className = 'relative px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0';
+          btn.className = 'relative px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0';
           if (t === 'game' && window.kemGame) {
             window.kemGame.closeAllModals();
           }
