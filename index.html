@@ -396,12 +396,16 @@
           </div>
         </div>
 
-        <!-- Rad 2: Skanningsfält - Fokus (Full bredd med tydlig Pricka av-knapp) -->
+        <!-- Rad 2: Skanningsfält - Fokus (Full bredd med tydlig Pricka av-knapp & Klistra in flera) -->
         <form onsubmit="handleInventoryScanSubmit(event)" class="flex items-center gap-2 w-full pt-0.5">
           <div class="relative flex-1">
             <i class="fa-solid fa-barcode absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-500 text-sm"></i>
-            <input id="inv-scan-input" type="text" autocomplete="off" placeholder="Skanna eller skriv individnr / serienr (tryck Enter)..." class="w-full pl-10 pr-3 py-2 h-10 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold tracking-wide focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <input id="inv-scan-input" type="text" autocomplete="off" placeholder="Skanna eller skriv individnr / serienr (eller klistra in flera, tryck Enter)..." class="w-full pl-10 pr-3 py-2 h-10 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm font-bold tracking-wide focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
+          <button type="button" onclick="openBatchScanModal()" class="h-10 px-3.5 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-indigo-600 hover:text-white text-slate-700 dark:text-slate-100 font-extrabold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 shrink-0 transition" title="Klistra in en lista med flera individnr eller serienr">
+            <i class="fa-solid fa-paste text-xs"></i>
+            <span class="hidden sm:inline">Klistra in flera</span>
+          </button>
           <button type="submit" class="h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-extrabold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 shrink-0 transition">
             <i class="fa-solid fa-check-double text-xs"></i>
             <span>Pricka av</span>
@@ -1824,6 +1828,41 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: KLISTRA IN FLERA INDIVIDNR / SERIENR ==================== -->
+  <div id="inv-batch-scan-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-extrabold flex items-center gap-2">
+            <i class="fa-solid fa-paste text-brand-500"></i>
+            <span>Klistra in flera individnr / serienr</span>
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Klistra in en lista – en per rad, eller separerade med mellanslag, komma, semikolon eller tabb.</p>
+        </div>
+        <button type="button" onclick="closeBatchScanModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <textarea id="inv-batch-scan-textarea" rows="10" oninput="updateBatchScanCount()" placeholder="PP025355&#10;PP022653&#10;PP022450&#10;1875464" class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="space-y-1.5">
+          <div id="inv-batch-scan-count" class="text-xs font-extrabold text-brand-500">Hittade: 0 koder</div>
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" id="inv-batch-include-extra" checked class="rounded text-brand-600" />
+            <span>Lägg till okända koder under "Ej i systemet"</span>
+          </label>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeBatchScanModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-bold">Avbryt</button>
+          <button id="inv-batch-scan-submit-btn" type="button" onclick="processBatchScanModal()" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow transition">
+            <i class="fa-solid fa-check-double"></i>
+            <span>Pricka av alla</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: KLISTRA IN REKONDAKTIVITET (PIVOTDATA) ==================== -->
   <div id="rekond-activity-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
@@ -2692,6 +2731,7 @@
         systemItems: [],
         scannedLogs: [],
         copiedIndivids: [],
+        copiedSerials: [],
         copiedSpareArtnrs: [],
         rekondActivities: [],
         rekondCount: [],
@@ -2954,6 +2994,7 @@
               systemItems: Array.isArray(data.inventory.systemItems) ? data.inventory.systemItems : [],
               scannedLogs: Array.isArray(data.inventory.scannedLogs) ? data.inventory.scannedLogs : [],
               copiedIndivids: Array.isArray(data.inventory.copiedIndivids) ? data.inventory.copiedIndivids : [],
+              copiedSerials: Array.isArray(data.inventory.copiedSerials) ? data.inventory.copiedSerials : [],
               copiedSpareArtnrs: Array.isArray(data.inventory.copiedSpareArtnrs) ? data.inventory.copiedSpareArtnrs : [],
               rekondActivities: Array.isArray(data.inventory.rekondActivities) ? data.inventory.rekondActivities : [],
               rekondCount: Array.isArray(data.inventory.rekondCount) ? data.inventory.rekondCount : [],
@@ -3139,6 +3180,7 @@
               systemItems: Array.isArray(p.systemItems) ? p.systemItems : [],
               scannedLogs: Array.isArray(p.scannedLogs) ? p.scannedLogs : [],
               copiedIndivids: Array.isArray(p.copiedIndivids) ? p.copiedIndivids : [],
+              copiedSerials: Array.isArray(p.copiedSerials) ? p.copiedSerials : [],
               copiedSpareArtnrs: Array.isArray(p.copiedSpareArtnrs) ? p.copiedSpareArtnrs : [],
               rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
               rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
@@ -3218,6 +3260,7 @@
             systemItems: Array.isArray(p.systemItems) ? p.systemItems : [],
             scannedLogs: Array.isArray(p.scannedLogs) ? p.scannedLogs : [],
             copiedIndivids: Array.isArray(p.copiedIndivids) ? p.copiedIndivids : [],
+            copiedSerials: Array.isArray(p.copiedSerials) ? p.copiedSerials : [],
             copiedSpareArtnrs: Array.isArray(p.copiedSpareArtnrs) ? p.copiedSpareArtnrs : [],
             rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
             rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
@@ -3547,6 +3590,7 @@
       if (!Array.isArray(state.inventory.systemItems)) state.inventory.systemItems = [];
       if (!Array.isArray(state.inventory.scannedLogs)) state.inventory.scannedLogs = [];
       if (!Array.isArray(state.inventory.copiedIndivids)) state.inventory.copiedIndivids = [];
+      if (!Array.isArray(state.inventory.copiedSerials)) state.inventory.copiedSerials = [];
       if (!Array.isArray(state.inventory.copiedSpareArtnrs)) state.inventory.copiedSpareArtnrs = [];
       if (!Array.isArray(state.inventory.rekondActivities)) state.inventory.rekondActivities = [];
       if (!Array.isArray(state.inventory.rekondCount)) {
@@ -5686,6 +5730,28 @@
       }
     }
 
+    async function markSerialAsCopied(text) {
+      ensureInventoryStruct();
+      if (!state.inventory.copiedSerials.includes(text)) {
+        state.inventory.copiedSerials.push(text);
+        await syncInventoryToSupabase();
+      }
+      renderInventory();
+    }
+
+    function copySerialNr(val) {
+      const text = String(val || '').trim();
+      if (!text || text === '-') return;
+      markSerialAsCopied(text);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(`Kopierade serienr: ${text}`);
+        }).catch(() => fallbackCopyText(text));
+      } else {
+        fallbackCopyText(text);
+      }
+    }
+
     function fallbackCopyText(text) {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -5956,23 +6022,33 @@
         `;
       }).join('') : `<div class="text-xs text-slate-400 py-4 text-center">Ingen data</div>`;
 
-      // 3. Rendera SERIENUMMER (alla matchande rader, utan 200-gräns)
+      // 3. Rendera SERIENUMMER (alla matchande rader + direkt kopiera-knapp som blåmarkerar)
       const serEl = document.getElementById('slicer-list-serienummer');
       serEl.innerHTML = matchingItems.length ? matchingItems.map(item => {
         const ser = getSlicerItemField(item, 'serienummer');
         const ind = getSlicerItemField(item, 'individ');
         const active = slicerFilters.serienummer === ser;
+        const isCopied = state.inventory.copiedSerials.includes(ser);
         const enc = encodeURIComponent(ser);
+        const safeSer = ser.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         return `
-          <button type="button" onclick="toggleSlicerFilterEncoded('serienummer', '${enc}')"
-            class="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-mono font-semibold flex items-center justify-between gap-2 transition border ${
-              active
-                ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
-                : 'bg-sky-500/10 hover:bg-sky-500/20 text-slate-700 dark:text-sky-100 border-sky-500/20'
-            }">
-            <span class="truncate">${ser}</span>
-            <span class="text-[10px] font-sans opacity-75 shrink-0">Ind: ${ind}</span>
-          </button>
+          <div class="w-full px-2.5 py-1 rounded-xl text-xs font-mono font-semibold flex items-center justify-between gap-1.5 transition border ${
+            active
+              ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
+              : isCopied
+              ? 'bg-blue-500/20 text-blue-500 dark:text-blue-400 border-blue-500/40'
+              : 'bg-sky-500/10 hover:bg-sky-500/20 text-slate-700 dark:text-sky-100 border-sky-500/20'
+          }">
+            <button type="button" onclick="toggleSlicerFilterEncoded('serienummer', '${enc}')" class="flex-1 min-w-0 text-left flex items-center justify-between gap-2 py-0.5">
+              <span class="truncate ${isCopied && !active ? 'underline decoration-blue-500/50' : ''}">${ser}</span>
+              <span class="text-[10px] font-sans opacity-75 shrink-0">Ind: ${ind}</span>
+            </button>
+            ${ser !== '-' ? `
+              <button type="button" onclick="event.stopPropagation(); copySerialNr('${safeSer}')" class="w-5 h-5 rounded-md ${isCopied ? 'bg-blue-500 text-white' : 'bg-black/10 dark:bg-white/10 text-slate-400'} hover:bg-blue-600 hover:text-white flex items-center justify-center shrink-0 transition" title="Kopiera serienummer">
+                <i class="fa-regular fa-copy text-[10px]"></i>
+              </button>
+            ` : ''}
+          </div>
         `;
       }).join('') : `<div class="text-xs text-slate-400 py-4 text-center">Ingen data</div>`;
 
@@ -6269,24 +6345,28 @@
       });
     }
 
-    async function handleInventoryScanSubmit(event) {
-      event.preventDefault();
-      const input = document.getElementById('inv-scan-input');
-      const code = normalizeCode(input.value);
-      if (!code) return;
+    function parseBatchScanCodes(rawText) {
+      const tokens = String(rawText || '')
+        .split(/[\s,;\t\r\n]+/)
+        .map(t => normalizeCode(t))
+        .filter(Boolean);
+      const seen = new Set();
+      const unique = [];
+      for (const t of tokens) {
+        if (!seen.has(t)) {
+          seen.add(t);
+          unique.push(t);
+        }
+      }
+      return unique;
+    }
 
-      ensureInventoryStruct();
-
+    function processSingleInventoryCode(code, nowIso, allowExtra = true) {
       // Kontrollera om det är ett reservdels-artikelnummer (t.ex. 86385 Batteri eller 84320 Låda)
       const spareMatch = state.inventory.spareParts.find(sp => codesMatch(sp.artnr, code));
       if (spareMatch && !state.inventory.systemItems.some(s => codesMatch(s.individ, code) || codesMatch(s.serienummer, code))) {
         spareMatch.count = (Number(spareMatch.count) || 0) + 1;
-        input.value = '';
-        input.focus();
-        showScanFeedback('spare', `Reservdel ${spareMatch.artnr} (${spareMatch.name}) räknad! Totalt: ${spareMatch.count} st.`);
-        await syncInventoryToSupabase();
-        renderInventory();
-        return;
+        return { outcome: 'spare', spareMatch, autoBatteries: 0 };
       }
 
       // Leta i systemlistan på Individnummer eller Serienummer
@@ -6298,8 +6378,6 @@
           sys => codesMatch(sys.individ, code) || codesMatch(sys.serienummer, code)
         );
       }
-
-      const nowIso = new Date().toISOString();
 
       if (sysMatch) {
         const alreadyChecked = sysMatch.checked;
@@ -6314,7 +6392,7 @@
         const existingScan = state.inventory.scannedLogs.find(s => s.matchedItemId === sysMatch.id);
         if (!existingScan) {
           state.inventory.scannedLogs.push({
-            id: 'scan_' + Date.now(),
+            id: 'scan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
             code,
             status: 'matched',
             matchedItemId: sysMatch.id,
@@ -6330,37 +6408,134 @@
         }
 
         if (alreadyChecked) {
-          showScanFeedback('already', `Redan avprickad: Individ ${sysMatch.individ || '-'} / Serie ${sysMatch.serienummer || '-'} — ${sysMatch.benamning || ''}`);
+          return { outcome: 'already', sysMatch, autoBatteries: 0 };
+        }
+        state.inventory.autoSparesInitialized = true;
+        const autoAdded = applyAutoSparesForArticle(sysMatch.artikel, 1);
+        return { outcome: 'matched', sysMatch, autoBatteries: autoAdded ? 4 : 0 };
+      }
+
+      if (!allowExtra) {
+        return { outcome: 'skipped', autoBatteries: 0 };
+      }
+
+      // Finns fysiskt men saknas i systemets Excel-fil
+      const existingExtra = state.inventory.scannedLogs.find(s => s.status === 'extra' && codesMatch(s.code, code));
+      if (!existingExtra) {
+        state.inventory.scannedLogs.push({
+          id: 'scan_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          code,
+          status: 'extra',
+          matchedItemId: null,
+          individ: code,
+          serienummer: '',
+          artikel: '-',
+          benamning: 'SAKNAS I SYSTEMET (Fysiskt inskannad)',
+          lager: 'Ej i system',
+          scannedAt: nowIso
+        });
+      }
+      return { outcome: 'extra', autoBatteries: 0 };
+    }
+
+    async function runBatchInventoryScan(codes, allowExtra = true) {
+      if (!codes.length) return;
+      ensureInventoryStruct();
+      const nowIso = new Date().toISOString();
+
+      if (codes.length === 1) {
+        const code = codes[0];
+        const res = processSingleInventoryCode(code, nowIso, allowExtra);
+        if (res.outcome === 'spare') {
+          showScanFeedback('spare', `Reservdel ${res.spareMatch.artnr} (${res.spareMatch.name}) räknad! Totalt: ${res.spareMatch.count} st.`);
+        } else if (res.outcome === 'already') {
+          showScanFeedback('already', `Redan avprickad: Individ ${res.sysMatch.individ || '-'} / Serie ${res.sysMatch.serienummer || '-'} — ${res.sysMatch.benamning || ''}`);
+        } else if (res.outcome === 'matched') {
+          const spareNote = res.autoBatteries > 0 ? ` (+${res.autoBatteries} Batteri 86385)` : '';
+          showScanFeedback('matched', `STÄMMER: Individ ${res.sysMatch.individ || '-'} • ${res.sysMatch.benamning || ''}${spareNote}`);
+        } else if (res.outcome === 'extra') {
+          showScanFeedback('extra', `VARNING – EJ I SYSTEMET: "${code}" hittades inte i systemfilen och har lagts till under "Ej i systemet"!`);
         } else {
-          state.inventory.autoSparesInitialized = true;
-          const autoAdded = applyAutoSparesForArticle(sysMatch.artikel, 1);
-          const spareNote = autoAdded ? ' (+4 Batteri 86385)' : '';
-          showScanFeedback('matched', `STÄMMER: Individ ${sysMatch.individ || '-'} • ${sysMatch.benamning || ''}${spareNote}`);
+          showScanFeedback('already', `Koden "${code}" hittades inte i systemfilen (hoppades över).`);
         }
       } else {
-        // Finns fysiskt men saknas i systemets Excel-fil
-        const existingExtra = state.inventory.scannedLogs.find(s => s.status === 'extra' && codesMatch(s.code, code));
-        if (!existingExtra) {
-          state.inventory.scannedLogs.push({
-            id: 'scan_' + Date.now(),
-            code,
-            status: 'extra',
-            matchedItemId: null,
-            individ: code,
-            serienummer: '',
-            artikel: '-',
-            benamning: 'SAKNAS I SYSTEMET (Fysiskt inskannad)',
-            lager: 'Ej i system',
-            scannedAt: nowIso
-          });
+        let matched = 0, already = 0, extra = 0, spare = 0, skipped = 0, totalBatteries = 0;
+        for (const code of codes) {
+          const res = processSingleInventoryCode(code, nowIso, allowExtra);
+          if (res.outcome === 'matched') matched++;
+          else if (res.outcome === 'already') already++;
+          else if (res.outcome === 'extra') extra++;
+          else if (res.outcome === 'spare') spare++;
+          else skipped++;
+          totalBatteries += res.autoBatteries || 0;
         }
-        showScanFeedback('extra', `VARNING – EJ I SYSTEMET: "${code}" hittades inte i systemfilen och har lagts till under "Ej i systemet"!`);
+
+        const parts = [];
+        if (matched > 0) parts.push(`${matched} stämmer`);
+        if (already > 0) parts.push(`${already} redan avprickade`);
+        if (spare > 0) parts.push(`${spare} reservdelar`);
+        if (extra > 0) parts.push(`${extra} ej i systemet`);
+        if (skipped > 0) parts.push(`${skipped} hoppades över`);
+        const batteryNote = totalBatteries > 0 ? ` (+${totalBatteries} Batteri 86385)` : '';
+        const feedbackType = matched > 0 && extra === 0 ? 'matched' : (extra > 0 && matched === 0 && already === 0 ? 'extra' : 'already');
+        showScanFeedback(feedbackType, `MASSAVPRICKNING KLAR (${codes.length} koder): ${parts.join(' • ')}${batteryNote}`);
       }
+
+      await syncInventoryToSupabase();
+      renderInventory();
+    }
+
+    async function handleInventoryScanSubmit(event) {
+      event.preventDefault();
+      const input = document.getElementById('inv-scan-input');
+      const codes = parseBatchScanCodes(input.value);
+      if (!codes.length) return;
 
       input.value = '';
       input.focus();
-      await syncInventoryToSupabase();
-      renderInventory();
+      await runBatchInventoryScan(codes, true);
+    }
+
+    function openBatchScanModal() {
+      const modal = document.getElementById('inv-batch-scan-modal');
+      const ta = document.getElementById('inv-batch-scan-textarea');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      updateBatchScanCount();
+      setTimeout(() => ta?.focus(), 60);
+    }
+
+    function closeBatchScanModal() {
+      document.getElementById('inv-batch-scan-modal')?.classList.add('hidden');
+    }
+
+    function updateBatchScanCount() {
+      const ta = document.getElementById('inv-batch-scan-textarea');
+      const countEl = document.getElementById('inv-batch-scan-count');
+      const submitBtn = document.getElementById('inv-batch-scan-submit-btn');
+      const codes = parseBatchScanCodes(ta?.value || '');
+      if (countEl) {
+        countEl.textContent = `Hittade: ${codes.length} ${codes.length === 1 ? 'kod' : 'koder'}`;
+      }
+      if (submitBtn) {
+        submitBtn.innerHTML = `<i class="fa-solid fa-check-double"></i><span>${codes.length > 0 ? `Pricka av ${codes.length}` : 'Pricka av alla'}</span>`;
+      }
+    }
+
+    async function processBatchScanModal() {
+      const ta = document.getElementById('inv-batch-scan-textarea');
+      const includeExtra = document.getElementById('inv-batch-include-extra')?.checked !== false;
+      const codes = parseBatchScanCodes(ta?.value || '');
+      if (!codes.length) {
+        showToast('Klistra in minst ett individnummer eller serienummer först.');
+        ta?.focus();
+        return;
+      }
+      if (ta) ta.value = '';
+      updateBatchScanCount();
+      closeBatchScanModal();
+      await runBatchInventoryScan(codes, includeExtra);
+      document.getElementById('inv-scan-input')?.focus();
     }
 
     function showScanFeedback(type, message) {
@@ -6748,8 +6923,10 @@
             badgeHtml = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30" title="Saknas / Ej skannad"><i class="fa-regular fa-clock text-xs"></i></span>`;
           }
 
-          const safeInd = String(r.individ || '-').replace(/'/g, "\\'");
+          const safeInd = String(r.individ || '-').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
           const isCopied = state.inventory.copiedIndivids.includes(String(r.individ || '').trim());
+          const safeSer = String(r.serienummer || '-').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const isSerialCopied = state.inventory.copiedSerials.includes(String(r.serienummer || '').trim());
 
           return `
             <tr class="${rowBg} hover:bg-slate-100/70 dark:hover:bg-slate-800/80 transition">
@@ -6765,7 +6942,16 @@
                 </div>
               </td>
               <td class="py-2.5 px-4 font-mono font-semibold text-brand-600 dark:text-brand-400 whitespace-nowrap">${r.artikel || '-'}</td>
-              <td class="py-2.5 px-4 font-mono whitespace-nowrap">${r.serienummer || '-'}</td>
+              <td class="py-2.5 px-4 font-mono whitespace-nowrap">
+                <div class="inline-flex items-center gap-1.5">
+                  <span class="${isSerialCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50' : ''}">${r.serienummer || '-'}</span>
+                  ${r.serienummer && r.serienummer !== '-' ? `
+                    <button type="button" onclick="copySerialNr('${safeSer}')" class="w-6 h-6 rounded-lg ${isSerialCopied ? 'bg-blue-500 text-white' : 'bg-slate-100 dark:bg-slate-700/80 text-slate-400'} hover:bg-blue-600 hover:text-white flex items-center justify-center transition" title="Kopiera serienummer">
+                      <i class="fa-regular fa-copy text-[11px]"></i>
+                    </button>
+                  ` : ''}
+                </div>
+              </td>
               <td class="py-2.5 px-4 font-medium">${r.benamning || '-'}</td>
               <td class="py-2.5 px-4 text-right whitespace-nowrap">
                 ${r.isExtra ? `
@@ -6889,6 +7075,7 @@
           i.checkedAt = null;
         });
         state.inventory.scannedLogs = [];
+        state.inventory.copiedSerials = [];
         state.inventory.autoSparesInitialized = false;
         const batteryRow = state.inventory.spareParts.find(sp => codesMatch(sp.artnr, '86385'));
         if (batteryRow) batteryRow.count = 0;
