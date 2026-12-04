@@ -208,6 +208,10 @@
           <i class="fa-solid fa-boxes-stacked"></i>
           <span>Rekond</span>
         </button>
+        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
+          <i class="fa-solid fa-shield-halved text-amber-400"></i>
+          <span>Garanti</span>
+        </button>
         <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 shrink-0">
           <i class="fa-solid fa-chart-column"></i>
           <span>Antal rekondade</span>
@@ -668,6 +672,11 @@
         </div>
 
       </div>
+    </section>
+
+    <!-- ==================== VY: GARANTI (GARANTIUTBYTE: GAMMALT -> NYTT) ==================== -->
+    <section id="view-garanti" class="hidden space-y-4">
+      <div id="garanti-app-root"></div>
     </section>
 
     <!-- ==================== VY 5: ANTAL REKONDADE (PIVOTTABELL GORAG1 & MATOL39) ==================== -->
@@ -1863,6 +1872,110 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: GARANTI – KLISTRA IN FLERA ==================== -->
+  <div id="garanti-batch-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-extrabold flex items-center gap-2">
+            <i class="fa-solid fa-paste text-amber-400"></i>
+            <span>Klistra in flera individnr / serienr</span>
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Klistra in upp till t.ex. 24 nummer åt gången – en per rad, eller separerade med mellanslag, komma, semikolon eller tabb.</p>
+        </div>
+        <button type="button" onclick="window.portalGaranti.closeBatchModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <textarea id="garanti-batch-textarea" rows="10" oninput="window.portalGaranti.updateBatchCount()" placeholder="PP025355&#10;PP022653&#10;PP022450&#10;1875464" class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="space-y-1.5">
+          <div id="garanti-batch-count" class="text-xs font-extrabold text-brand-500">Hittade: 0 koder</div>
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" id="garanti-batch-include-unknown" checked class="rounded text-brand-600" />
+            <span>Lägg till okända nummer som nya garantiärenden</span>
+          </label>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="window.portalGaranti.closeBatchModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-bold">Avbryt</button>
+          <button id="garanti-batch-submit-btn" type="button" onclick="window.portalGaranti.processBatchModal()" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow transition">
+            <i class="fa-solid fa-check-double"></i>
+            <span>Pricka av alla</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: GARANTI – KLISTRA IN EXCEL ==================== -->
+  <div id="garanti-paste-excel-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold">Klistra in garantiärenden från Excel</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Markera raderna i Excel (Individ, Serienummer, Artikel, Benämning m.m.), kopiera och klistra in nedan.</p>
+        </div>
+        <button type="button" onclick="window.portalGaranti.closePasteExcelModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <textarea id="garanti-paste-excel-textarea" rows="10" placeholder="Individ&#9;Serienummer&#9;Artikel&#9;Benämning&#10;1875464&#9;PP020186&#9;83322&#9;Läkemedelsautomat Evondos E300" class="w-full p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+          <input type="checkbox" id="garanti-paste-replace" checked class="rounded text-brand-600" />
+          <span>Ersätt befintlig garanti-lista (avmarkera för att lägga till)</span>
+        </label>
+        <div class="flex gap-2">
+          <button type="button" onclick="window.portalGaranti.closePasteExcelModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-bold">Avbryt</button>
+          <button type="button" onclick="window.portalGaranti.processPastedExcel()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">Importera rader</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: GARANTI – LÄGG TILL ÄRENDE MANUELLT ==================== -->
+  <div id="garanti-add-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <form onsubmit="window.portalGaranti.submitAddModal(event)" class="bg-white dark:bg-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved text-amber-400"></i>
+          <span>Nytt garantiärende</span>
+        </h3>
+        <button type="button" onclick="window.portalGaranti.closeAddModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Gammalt Individnr</label>
+          <input id="garanti-add-old-ind" type="text" placeholder="T.ex. 1875464" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Gammalt Serienr</label>
+          <input id="garanti-add-old-ser" type="text" placeholder="T.ex. PP020186" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-emerald-400 mb-1">Nytt Individnr (valfritt)</label>
+          <input id="garanti-add-new-ind" type="text" placeholder="T.ex. 1901122" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-emerald-400 mb-1">Nytt Serienr (valfritt)</label>
+          <input id="garanti-add-new-ser" type="text" placeholder="T.ex. PP099812" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Artnr</label>
+          <input id="garanti-add-artnr" type="text" placeholder="T.ex. 83322" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Ärendenr / Notering</label>
+          <input id="garanti-add-note" type="text" placeholder="T.ex. RMA-1234" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Benämning</label>
+        <input id="garanti-add-benamning" type="text" placeholder="T.ex. Läkemedelsautomat Evondos E300" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="window.portalGaranti.closeAddModal()" class="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-bold">Avbryt</button>
+        <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">Lägg till</button>
+      </div>
+    </form>
+  </div>
+
   <!-- ==================== MODAL: KLISTRA IN REKONDAKTIVITET (PIVOTDATA) ==================== -->
   <div id="rekond-activity-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
@@ -2741,6 +2854,10 @@
           file1Name: 'Ingen fil inläst',
           file2Name: 'Ingen fil inläst'
         },
+        garanti: {
+          cases: [],
+          copiedValues: []
+        },
         spareParts: [
           { id: 'sp_1', artnr: '86385', count: 0, name: 'Batteri' }
         ],
@@ -2879,7 +2996,7 @@
         document.body.classList.remove('portal-game-active');
       }
 
-      ['links', 'guides', 'notes', 'inventory', 'rekondCount', 'licensslut', 'convert', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'garanti', 'rekondCount', 'licensslut', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -2888,6 +3005,9 @@
           btn.className = 'relative px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-brand-600 text-white shadow shrink-0';
           if (t === 'inventory') {
             setTimeout(() => document.getElementById('inv-scan-input')?.focus(), 80);
+          } else if (t === 'garanti') {
+            window.portalGaranti?.render();
+            setTimeout(() => document.getElementById('garanti-scan-input')?.focus(), 80);
           } else if (t === 'rekondCount') {
             renderRekondCountPivot();
           } else if (t === 'licensslut') {
@@ -2999,6 +3119,10 @@
               rekondActivities: Array.isArray(data.inventory.rekondActivities) ? data.inventory.rekondActivities : [],
               rekondCount: Array.isArray(data.inventory.rekondCount) ? data.inventory.rekondCount : [],
               licensslut: (data.inventory.licensslut && typeof data.inventory.licensslut === 'object') ? data.inventory.licensslut : defaultState.inventory.licensslut,
+              garanti: (data.inventory.garanti && typeof data.inventory.garanti === 'object') ? {
+                cases: Array.isArray(data.inventory.garanti.cases) ? data.inventory.garanti.cases : [],
+                copiedValues: Array.isArray(data.inventory.garanti.copiedValues) ? data.inventory.garanti.copiedValues : []
+              } : { cases: [], copiedValues: [] },
               spareParts: Array.isArray(data.inventory.spareParts) ? data.inventory.spareParts : defaultState.inventory.spareParts,
               accessoriesCatalog: Array.isArray(data.inventory.accessoriesCatalog) && data.inventory.accessoriesCatalog.length ? data.inventory.accessoriesCatalog : DEFAULT_ACCESSORIES_CATALOG,
               batteryMultiplier: Number(data.inventory.batteryMultiplier) || 4
@@ -3185,6 +3309,10 @@
               rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
               rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
               licensslut: (p.licensslut && typeof p.licensslut === 'object') ? p.licensslut : defaultState.inventory.licensslut,
+              garanti: (p.garanti && typeof p.garanti === 'object') ? {
+                cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
+                copiedValues: Array.isArray(p.garanti.copiedValues) ? p.garanti.copiedValues : []
+              } : { cases: [], copiedValues: [] },
               spareParts: Array.isArray(p.spareParts) ? p.spareParts : defaultState.inventory.spareParts,
               accessoriesCatalog: Array.isArray(p.accessoriesCatalog) && p.accessoriesCatalog.length ? p.accessoriesCatalog : DEFAULT_ACCESSORIES_CATALOG,
               batteryMultiplier: Number(p.batteryMultiplier) || 4
@@ -3193,6 +3321,7 @@
             renderInventory();
             renderRekondCountPivot();
             renderLicensslut();
+            window.portalGaranti?.render();
           }
           setCloudStatus('online', 'Synkad');
           return;
@@ -3265,6 +3394,10 @@
             rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
             rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
             licensslut: (p.licensslut && typeof p.licensslut === 'object') ? p.licensslut : defaultState.inventory.licensslut,
+            garanti: (p.garanti && typeof p.garanti === 'object') ? {
+              cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
+              copiedValues: Array.isArray(p.garanti.copiedValues) ? p.garanti.copiedValues : []
+            } : { cases: [], copiedValues: [] },
             spareParts: Array.isArray(p.spareParts) ? p.spareParts : defaultState.inventory.spareParts,
             accessoriesCatalog: Array.isArray(p.accessoriesCatalog) && p.accessoriesCatalog.length ? p.accessoriesCatalog : DEFAULT_ACCESSORIES_CATALOG,
             batteryMultiplier: Number(p.batteryMultiplier) || 4
@@ -3295,7 +3428,17 @@
       renderInventory();
       renderRekondCountPivot();
       renderLicensslut();
+      window.portalGaranti?.render();
     }
+
+    window.getPortalGarantiState = function() {
+      ensureInventoryStruct();
+      return state.inventory.garanti;
+    };
+
+    window.savePortalGarantiState = async function() {
+      await syncInventoryToSupabase();
+    };
 
     // ==================== SUPABASE CRUD & STORAGE HJÄLPARE ====================
     // Automatisk klientside-komprimering till WebP för drastiskt minskad lagring och egress
@@ -3598,7 +3741,12 @@
       }
       if (!state.inventory.licensslut || typeof state.inventory.licensslut !== 'object') {
         state.inventory.licensslut = JSON.parse(JSON.stringify(defaultState.inventory.licensslut));
-      } else {
+      }
+      if (!state.inventory.garanti || typeof state.inventory.garanti !== 'object') {
+        state.inventory.garanti = { cases: [], copiedValues: [] };
+      }
+      if (!Array.isArray(state.inventory.garanti.cases)) state.inventory.garanti.cases = [];
+      if (!Array.isArray(state.inventory.garanti.copiedValues)) state.inventory.garanti.copiedValues = []; else {
         if (!Array.isArray(state.inventory.licensslut.masterData)) {
           state.inventory.licensslut.masterData = [];
         }
@@ -9038,6 +9186,9 @@
 
   <!-- ==================== KONVERTERINGSSKRIPT ==================== -->
   <script src="convert/converter.js"></script>
+
+  <!-- ==================== GARANTIÄRENDEN & ERSÄTTNING ==================== -->
+  <script src="garanti/garanti.js"></script>
 
   <!-- ==================== SPEL SKRIPT (KEMI-LABBET VÄTSKE-PUZZLE) ==================== -->
   <script src="game/audio.js"></script>
