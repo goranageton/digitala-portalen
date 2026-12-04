@@ -1,15 +1,15 @@
-/* ==================== LAGERKONTROLL & INVENTERING (SCOPED) ==================== */
+/* ==================== LAGERKONTROLL & INVENTERING (SCOPED & ENHETLIG MED PORTALEN) ==================== */
 #view-lagerkontroll {
-  --lk-bg-canvas: #090d16;
-  --lk-bg-card: #0f172a;
-  --lk-bg-card-alt: #0b1120;
+  --lk-bg-canvas: #0b1120;
+  --lk-bg-card: rgba(30, 41, 59, 0.88);
+  --lk-bg-card-alt: rgba(15, 23, 42, 0.85);
   --lk-bg-hover: #1e293b;
-  --lk-border-color: #1e293b;
-  --lk-border-strong: #334155;
+  --lk-border-color: rgba(51, 65, 85, 0.75);
+  --lk-border-strong: #475569;
   --lk-text-main: #f8fafc;
   --lk-text-secondary: #cbd5e1;
   --lk-text-muted: #94a3b8;
-  --lk-text-dim: #475569;
+  --lk-text-dim: #64748b;
   --lk-accent: #38bdf8;
   --lk-accent-hover: #7dd3fc;
   --lk-accent-dark: #082f49;
@@ -22,21 +22,21 @@
   --lk-red: #f87171;
   --lk-red-bg: rgba(127, 29, 29, 0.45);
   --lk-red-border: #ef4444;
-  --lk-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --lk-font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 #view-lagerkontroll .lk-shell {
-  background-color: var(--lk-bg-canvas);
+  background-color: var(--lk-bg-card);
   color: var(--lk-text-main);
   border: 1px solid var(--lk-border-color);
-  border-radius: 1.5rem;
+  border-radius: 1rem;
   overflow: hidden;
   display: flex;
   flex-direction: column;
 }
 
 #view-lagerkontroll .lk-mono {
-  font-family: var(--lk-font-mono);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -117,15 +117,22 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.625rem 1rem;
+  height: 40px;
+  padding: 0 1rem;
   border-radius: 0.75rem;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 500;
   border: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s ease;
   text-decoration: none;
+}
+
+#view-lagerkontroll table.lk-table .lk-btn {
+  height: 30px;
+  padding: 0 0.7rem;
+  font-size: 12px;
 }
 
 #view-lagerkontroll .lk-btn:disabled {
@@ -173,27 +180,23 @@
 /* Main Content */
 #view-lagerkontroll .lk-main {
   flex: 1;
-  padding: 1.75rem 1.25rem;
+  padding: 1.25rem;
   width: 100%;
 }
 
-#view-lagerkontroll .lk-container-narrow {
-  max-width: 760px;
-  margin: 0 auto;
-}
-
+#view-lagerkontroll .lk-container-narrow,
 #view-lagerkontroll .lk-container-medium {
-  max-width: 1024px;
+  max-width: 100%;
   margin: 0 auto;
 }
 
 /* Step 1 */
 #view-lagerkontroll .lk-step1-title {
-  font-size: clamp(1.5rem, 3vw, 2.1rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-align: center;
-  margin-bottom: 1.75rem;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  margin-bottom: 1rem;
   color: var(--lk-text-main);
 }
 
@@ -263,9 +266,9 @@
 }
 
 #view-lagerkontroll .lk-page-title {
-  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--lk-text-main);
 }
 
@@ -471,12 +474,14 @@
 
 #view-lagerkontroll .lk-scanner-input {
   width: 100%;
-  padding: 1rem 1.25rem;
-  font-size: 1.2rem;
-  font-family: var(--lk-font-mono);
-  font-weight: 600;
-  border-radius: 1rem;
-  border: 2px solid var(--lk-border-strong);
+  height: 40px;
+  padding: 0 1rem;
+  font-size: 14px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  border-radius: 0.75rem;
+  border: 1px solid var(--lk-border-strong);
   background-color: var(--lk-bg-canvas);
   color: var(--lk-text-main);
   outline: none;
