@@ -1006,7 +1006,7 @@
         ${renderFeedbackBanner()}
 
         <!-- Huvudtabell för Garantiutbyte -->
-        <div class="bg-white dark:bg-slate-800/95 p-4 sm:p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-3.5">
+        <div class="bg-white dark:bg-slate-800/95 p-3 sm:p-3.5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-900 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
               ${statusTabs.map(t => {
@@ -1049,7 +1049,7 @@
             </div>
           </div>
 
-          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-290px)] min-h-[420px]">
+          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-335px)] min-h-[220px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>

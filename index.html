@@ -268,87 +268,87 @@
 
   <!-- TOPPNAVIGATION -->
   <header class="portal-header sticky top-0 z-30 backdrop-blur-md">
-    <div class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+    <div class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
       <!-- Logotyp & Titel -->
-      <div class="flex items-center gap-3">
-        <div class="relative w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden ring-2 ring-brand-500/50 shadow-lg shadow-brand-500/20 shrink-0 bg-slate-800">
+      <div class="flex items-center gap-2.5 shrink-0">
+        <div class="relative w-10 h-10 rounded-xl overflow-hidden ring-2 ring-brand-500/50 shadow-md shadow-brand-500/20 shrink-0 bg-slate-800">
           <img src="profile.jpg" alt="Goran Ageton" class="w-full h-full object-cover object-center" />
         </div>
-        <div>
-          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-slate-900 dark:text-white">Digitala Hjälpmedel</h1>
-          <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Goran Ageton</p>
+        <div class="leading-tight">
+          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">Digitala Hjälpmedel</h1>
+          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Goran Ageton</p>
         </div>
       </div>
 
       <!-- Huvudflikar -->
-      <nav class="flex flex-wrap items-center gap-1.5 bg-slate-200/70 dark:bg-slate-900/90 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 max-w-full">
-        <button type="button" onclick="switchTab('links')" id="tab-links" class="relative h-10 px-3 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0">
+      <nav class="flex flex-wrap items-center gap-1 bg-slate-200/70 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 max-w-full">
+        <button type="button" onclick="switchTab('links')" id="tab-links" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition flex items-center gap-1.5 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0">
           <i class="fa-solid fa-compass"></i>
           <span>Länkar</span>
         </button>
-        <button type="button" onclick="switchTab('guides')" id="tab-guides" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('guides')" id="tab-guides" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-book-open"></i>
           <span>Lathundar & Guider</span>
         </button>
-        <button type="button" onclick="switchTab('notes')" id="tab-notes" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('notes')" id="tab-notes" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-bell"></i>
           <span>Anteckningar & Larm</span>
           <span id="active-alarms-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">0</span>
         </button>
-        <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-boxes-stacked"></i>
           <span>Rekond</span>
         </button>
-        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-shield-halved text-amber-400"></i>
           <span>Garanti</span>
         </button>
-        <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-chart-column"></i>
           <span>Antal rekondade</span>
         </button>
-        <button type="button" onclick="switchTab('lagerkontroll')" id="tab-lagerkontroll" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('lagerkontroll')" id="tab-lagerkontroll" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-clipboard-check text-sky-400"></i>
           <span>Lagerkontroll</span>
         </button>
-        <button type="button" onclick="switchTab('convert')" id="tab-convert" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('convert')" id="tab-convert" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-arrows-rotate text-indigo-400"></i>
           <span>Konvertera</span>
         </button>
-        <button type="button" onclick="switchTab('game')" id="tab-game" class="relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+        <button type="button" onclick="switchTab('game')" id="tab-game" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-gamepad text-purple-400"></i>
           <span>Spel</span>
         </button>
       </nav>
 
-      <!-- Högerknappar: Backup, Moln, Tema -->
-      <div class="flex items-center gap-2">
-        <button type="button" onclick="exportBackupJSON()" class="h-10 px-3.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center gap-2 transition" title="Exportera säkerhetskopia (.json)">
+      <!-- Högerknappar: Backup, Importera, Genvägar, Tema, Lås -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="exportBackupJSON()" class="h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium flex items-center gap-1.5 transition" title="Exportera säkerhetskopia (.json)">
           <i class="fa-solid fa-download text-emerald-500"></i>
-          <span class="hidden md:inline">Backup</span>
+          <span class="hidden 2xl:inline">Backup</span>
         </button>
-        <label class="cursor-pointer h-10 px-3.5 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium flex items-center gap-2 transition" title="Importera säkerhetskopia (.json)">
+        <label class="cursor-pointer h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium flex items-center gap-1.5 transition" title="Importera säkerhetskopia (.json)">
           <i class="fa-solid fa-upload text-amber-500"></i>
-          <span class="hidden md:inline">Importera</span>
+          <span class="hidden 2xl:inline">Importera</span>
           <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
         </label>
-        <button type="button" onclick="toggleShortcutsSidebar()" id="header-shortcuts-btn" class="hidden xl:inline-flex h-10 px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium items-center gap-2 transition" title="Visa / dölj Mina genvägar">
+        <button type="button" onclick="toggleShortcutsSidebar()" id="header-shortcuts-btn" class="hidden xl:inline-flex h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium items-center gap-1.5 transition" title="Visa / dölj Mina genvägar">
           <i class="fa-solid fa-bolt text-sky-400"></i>
-          <span>Genvägar</span>
+          <span class="hidden 2xl:inline">Genvägar</span>
         </button>
-        <button type="button" onclick="toggleTheme()" class="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 flex items-center justify-center transition" title="Växla mörkt/ljust läge">
+        <button type="button" onclick="toggleTheme()" class="w-9 h-9 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 flex items-center justify-center transition" title="Växla mörkt/ljust läge">
           <i id="theme-icon" class="fa-solid fa-sun text-amber-400"></i>
         </button>
-        <button type="button" onclick="lockPortal()" class="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Lås portalen">
-          <i class="fa-solid fa-lock text-sm"></i>
+        <button type="button" onclick="lockPortal()" class="w-9 h-9 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Lås portalen">
+          <i class="fa-solid fa-lock text-xs"></i>
         </button>
       </div>
     </div>
   </header>
 
   <!-- HUVUDLAYOUT: INNEHÅLL + HOPFÄLLBAR HÖGERPANEL (MINA GENVÄGAR) -->
-  <div class="flex-1 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-start gap-4">
-  <main class="flex-1 min-w-0 space-y-6">
+  <div class="flex-1 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-start gap-4">
+  <main class="flex-1 min-w-0 space-y-4">
 
     <!-- ==================== VY 1: LÄNKAR ==================== -->
     <section id="view-links" class="space-y-6">
@@ -701,7 +701,7 @@
           </div>
 
           <!-- Rullista med direkt synlig tabell utan att behöva scrolla hela sidan -->
-          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-slate-800 max-h-[calc(100vh-230px)] min-h-[460px]">
+          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-slate-800 max-h-[calc(100vh-310px)] min-h-[220px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
@@ -1632,8 +1632,8 @@
   </main>
 
   <!-- HÖGERPANEL: MINA GENVÄGAR (SESAM 2.0-INSPIRERAD, HOPFÄLLBAR) -->
-  <aside id="portal-shortcuts-sidebar" class="hidden xl:flex flex-col w-56 shrink-0 sticky top-20 bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-    <div class="px-3.5 py-2.5 bg-slate-100/90 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+  <aside id="portal-shortcuts-sidebar" class="hidden xl:flex flex-col w-56 shrink-0 sticky top-16 bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+    <div class="px-3.5 py-2 bg-slate-100/90 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
       <span class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Mina genvägar</span>
       <div class="flex items-center gap-1">
         <button type="button" id="portal-shortcuts-customize-btn" onclick="toggleShortcutsCustomize()" class="w-7 h-7 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 text-xs flex items-center justify-center transition" title="Anpassa synliga genvägar">
@@ -1644,11 +1644,11 @@
         </button>
       </div>
     </div>
-    <div id="portal-shortcuts-list" class="p-2.5 space-y-1.5 max-h-[calc(100vh-140px)] overflow-y-auto custom-scrollbar"></div>
+    <div id="portal-shortcuts-list" class="p-2 space-y-1.5 max-h-[calc(100vh-110px)] overflow-y-auto custom-scrollbar"></div>
   </aside>
 
   <!-- HOPFÄLLD FLIK NÄR MINA GENVÄGAR ÄR STÄNGD -->
-  <button type="button" id="portal-shortcuts-reopen" onclick="toggleShortcutsSidebar()" class="hidden shrink-0 sticky top-20 px-2.5 py-3.5 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-300 shadow-sm transition flex items-center gap-1.5" title="Öppna Mina genvägar">
+  <button type="button" id="portal-shortcuts-reopen" onclick="toggleShortcutsSidebar()" class="hidden shrink-0 sticky top-16 px-2.5 py-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-sky-600 dark:text-sky-300 shadow-sm transition flex items-center gap-1.5" title="Öppna Mina genvägar">
     <i class="fa-solid fa-angles-left text-[11px]"></i>
     <span>Genvägar</span>
   </button>
@@ -2953,7 +2953,7 @@
         if (!view || !btn) return;
         if (t === tab) {
           view.classList.remove('hidden');
-          btn.className = 'relative h-10 px-3 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0';
+          btn.className = 'relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition flex items-center gap-1.5 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0';
           if (t === 'inventory') {
             setTimeout(() => document.getElementById('inv-scan-input')?.focus(), 80);
           } else if (t === 'garanti') {
@@ -2977,7 +2977,7 @@
           }
         } else {
           view.classList.add('hidden');
-          btn.className = 'relative h-10 px-3 rounded-xl text-sm font-medium transition flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0';
+          btn.className = 'relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0';
           if (t === 'game' && window.kemGame) {
             window.kemGame.closeAllModals();
           }

@@ -1,6 +1,6 @@
 // ==================== GEMENSAM SIDINDELNING & "VISA RADER" (SESAM-INSPIRERAD) ====================
 (function () {
-  const ALLOWED_SIZES = [15, 25, 50, 100, 'all'];
+  const ALLOWED_SIZES = [10, 15, 25, 50, 100, 'all'];
 
   function getPageSize(tableKey, fallback) {
     const def = fallback || 25;
@@ -8,7 +8,7 @@
       const saved = localStorage.getItem('portal_page_size_' + tableKey);
       if (saved === 'all') return 'all';
       const num = Number(saved);
-      if ([15, 25, 50, 100].includes(num)) return num;
+      if ([10, 15, 25, 50, 100].includes(num)) return num;
     } catch (e) {}
     return def;
   }
@@ -92,6 +92,7 @@
       : 'Visar 0 av 0';
 
     const sizeOptionsHtml = [
+      { v: '10', label: '10' },
       { v: '15', label: '15' },
       { v: '25', label: '25' },
       { v: '50', label: '50' },
