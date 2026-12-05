@@ -340,99 +340,129 @@
   }
 
   // --- 4. Excel Exporter (4 flikar) ---
+  function isExportModalOpen() {
+    return Boolean(window.portalExportPreview && typeof window.portalExportPreview.isOpen === 'function' && window.portalExportPreview.isOpen());
+  }
+
   function exportInventoryResultToExcel(selectedItems, discrepancies, sourceFileName) {
-    const wb = XLSX.utils.book_new();
-
+    const summaryHeaders = ['Artnr', 'Benämning', 'Individnr', 'Serienummer'];
+    const summaryColWidths = [18, 42, 20, 22];
     const summaryRows = selectedItems.map(function (item) {
-      return {
-        Artnr: cleanCellValue(item.artikel),
-        'Benämning': cleanCellValue(item.benamning),
-        Individnr: cleanCellValue(item.individ),
-        Serienummer: cleanCellValue(item.serienummer)
-      };
+      return [
+        cleanCellValue(item.artikel),
+        cleanCellValue(item.benamning),
+        cleanCellValue(item.individ),
+        cleanCellValue(item.serienummer)
+      ];
     });
-
     discrepancies.forEach(function (disc) {
-      summaryRows.push({
-        Artnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
-        'Benämning': disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
-        Individnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
-        Serienummer: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode)
-      });
+      summaryRows.push([
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode)
+      ]);
     });
 
-    const wsSummary = XLSX.utils.json_to_sheet(summaryRows, {
-      header: ['Artnr', 'Benämning', 'Individnr', 'Serienummer']
-    });
-    wsSummary['!cols'] = [{ wch: 18 }, { wch: 42 }, { wch: 20 }, { wch: 22 }];
-    XLSX.utils.book_append_sheet(wb, wsSummary, 'Sammanfattning');
-
+    const resultHeaders = ['Artnr', 'Benämning', 'Individnr', 'Serienummer', 'Inventeringsstatus'];
+    const resultColWidths = [18, 42, 20, 22, 26];
     const scannedResultRows = selectedItems
       .filter(function (item) { return item.scanned; })
       .map(function (item) {
-        return {
-          Artnr: cleanCellValue(item.artikel),
-          'Benämning': cleanCellValue(item.benamning),
-          Individnr: cleanCellValue(item.individ),
-          Serienummer: cleanCellValue(item.serienummer),
-          Inventeringsstatus: 'Scannad'
-        };
+        return [
+          cleanCellValue(item.artikel),
+          cleanCellValue(item.benamning),
+          cleanCellValue(item.individ),
+          cleanCellValue(item.serienummer),
+          'Scannad'
+        ];
       });
-
     discrepancies.forEach(function (disc) {
-      scannedResultRows.push({
-        Artnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
-        'Benämning': disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
-        Individnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
-        Serienummer: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode),
-        Inventeringsstatus: disc.reason === 'NOT_IN_SELECTION' ? 'Avvikelse: Ej i valt urval' : 'Avvikelse: Saknas i Excel-filen'
-      });
+      scannedResultRows.push([
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode),
+        disc.reason === 'NOT_IN_SELECTION' ? 'Avvikelse: Ej i valt urval' : 'Avvikelse: Saknas i Excel-filen'
+      ]);
     });
 
-    const wsResult = XLSX.utils.json_to_sheet(scannedResultRows, {
-      header: ['Artnr', 'Benämning', 'Individnr', 'Serienummer', 'Inventeringsstatus']
-    });
-    wsResult['!cols'] = [{ wch: 18 }, { wch: 42 }, { wch: 20 }, { wch: 22 }, { wch: 26 }];
-    XLSX.utils.book_append_sheet(wb, wsResult, 'Inventeringsresultat');
-
+    const remainingHeaders = ['Artnr', 'Benämning', 'Individnr', 'Serienummer'];
+    const remainingColWidths = [18, 42, 20, 22];
     const remainingRows = selectedItems
       .filter(function (item) { return !item.scanned; })
       .map(function (item) {
-        return {
-          Artnr: cleanCellValue(item.artikel),
-          'Benämning': cleanCellValue(item.benamning),
-          Individnr: cleanCellValue(item.individ),
-          Serienummer: cleanCellValue(item.serienummer)
-        };
+        return [
+          cleanCellValue(item.artikel),
+          cleanCellValue(item.benamning),
+          cleanCellValue(item.individ),
+          cleanCellValue(item.serienummer)
+        ];
       });
 
-    const wsRemaining = XLSX.utils.json_to_sheet(remainingRows, {
-      header: ['Artnr', 'Benämning', 'Individnr', 'Serienummer']
-    });
-    wsRemaining['!cols'] = [{ wch: 18 }, { wch: 42 }, { wch: 20 }, { wch: 22 }];
-    XLSX.utils.book_append_sheet(wb, wsRemaining, 'Kvar att scanna');
-
+    const discHeaders = ['Artnr', 'Benämning', 'Individnr', 'Serienummer', 'Scannad kod', 'Orsak', 'Antal scanningar'];
+    const discColWidths = [18, 40, 20, 22, 20, 24, 18];
     const discrepancyRows = discrepancies.map(function (disc) {
-      return {
-        Artnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
-        'Benämning': disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
-        Individnr: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
-        Serienummer: disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode),
-        'Scannad kod': cleanCellValue(disc.scannedCode),
-        Orsak: disc.reason === 'NOT_IN_SELECTION' ? 'Ej i valt urval' : 'Saknas i Excel-filen',
-        'Antal scanningar': disc.scanCount
-      };
+      return [
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.artikel) : '-',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.benamning) : 'Avvikelse / Ej i listan',
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.individ) : cleanCellValue(disc.scannedCode),
+        disc.matchedOutItem ? cleanCellValue(disc.matchedOutItem.serienummer) : cleanCellValue(disc.scannedCode),
+        cleanCellValue(disc.scannedCode),
+        disc.reason === 'NOT_IN_SELECTION' ? 'Ej i valt urval' : 'Saknas i Excel-filen',
+        disc.scanCount
+      ];
     });
-
-    const wsDiscrepancies = XLSX.utils.json_to_sheet(discrepancyRows, {
-      header: ['Artnr', 'Benämning', 'Individnr', 'Serienummer', 'Scannad kod', 'Orsak', 'Antal scanningar']
-    });
-    wsDiscrepancies['!cols'] = [{ wch: 18 }, { wch: 40 }, { wch: 20 }, { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 18 }];
-    XLSX.utils.book_append_sheet(wb, wsDiscrepancies, 'Avvikelser - Ej i listan');
 
     const dateStr = new Date().toISOString().slice(0, 10);
     const cleanBaseName = sourceFileName.replace(/\.[^/.]+$/, '');
-    XLSX.writeFile(wb, 'Inventeringsresultat_' + cleanBaseName + '_' + dateStr + '.xlsx');
+    const fileName = 'Inventeringsresultat_' + cleanBaseName + '_' + dateStr + '.xlsx';
+
+    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+      window.portalExportPreview.open({
+        title: 'Förhandsvisning – Lagerkontroll',
+        fileName: fileName,
+        sheets: [
+          { name: 'Sammanfattning', headers: summaryHeaders, rows: summaryRows, colWidths: summaryColWidths },
+          { name: 'Inventeringsresultat', headers: resultHeaders, rows: scannedResultRows, colWidths: resultColWidths },
+          { name: 'Kvar att scanna', headers: remainingHeaders, rows: remainingRows, colWidths: remainingColWidths },
+          { name: 'Avvikelser - Ej i listan', headers: discHeaders, rows: discrepancyRows, colWidths: discColWidths }
+        ],
+        onExported: function (info) {
+          if (typeof window.showToast === 'function') {
+            window.showToast('Lagerkontroll exporterad till "' + info.fileName + '"!');
+          }
+        },
+        onClose: function () {
+          if (isViewVisible() && state.step === 3 && !state.batchModalOpen) {
+            setTimeout(function () {
+              const scannerEl = document.getElementById('lk-barcode-scanner-input');
+              if (scannerEl) scannerEl.focus({ preventScroll: true });
+            }, 60);
+          }
+        }
+      });
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    const wsSummary = XLSX.utils.aoa_to_sheet([summaryHeaders].concat(summaryRows));
+    wsSummary['!cols'] = summaryColWidths.map(function (wch) { return { wch: wch }; });
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Sammanfattning');
+
+    const wsResult = XLSX.utils.aoa_to_sheet([resultHeaders].concat(scannedResultRows));
+    wsResult['!cols'] = resultColWidths.map(function (wch) { return { wch: wch }; });
+    XLSX.utils.book_append_sheet(wb, wsResult, 'Inventeringsresultat');
+
+    const wsRemaining = XLSX.utils.aoa_to_sheet([remainingHeaders].concat(remainingRows));
+    wsRemaining['!cols'] = remainingColWidths.map(function (wch) { return { wch: wch }; });
+    XLSX.utils.book_append_sheet(wb, wsRemaining, 'Kvar att scanna');
+
+    const wsDiscrepancies = XLSX.utils.aoa_to_sheet([discHeaders].concat(discrepancyRows));
+    wsDiscrepancies['!cols'] = discColWidths.map(function (wch) { return { wch: wch }; });
+    XLSX.utils.book_append_sheet(wb, wsDiscrepancies, 'Avvikelser - Ej i listan');
+
+    XLSX.writeFile(wb, fileName);
   }
 
   // --- 5. Application State ---
@@ -1461,7 +1491,7 @@
       };
       scannerInput.onblur = function () {
         setTimeout(function () {
-          if (!isViewVisible() || state.step !== 3 || state.batchModalOpen) return;
+          if (!isViewVisible() || state.step !== 3 || state.batchModalOpen || isExportModalOpen()) return;
           const tableSearchEl = document.getElementById('lk-table-search-input');
           if (document.activeElement !== tableSearchEl) {
             const currentScanner = document.getElementById('lk-barcode-scanner-input');
@@ -1619,7 +1649,7 @@
 
   // Global keydown listener — ONLY active when Lagerkontroll tab is visible and in Step 3
   window.addEventListener('keydown', function (e) {
-    if (!isViewVisible() || state.step !== 3) return;
+    if (!isViewVisible() || state.step !== 3 || isExportModalOpen()) return;
     if (state.batchModalOpen) {
       if (e.key === 'Escape') {
         state.batchModalOpen = false;

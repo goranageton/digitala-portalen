@@ -6355,32 +6355,19 @@
       }
 
       // Exportera samtliga artiklar oberoende av aktiv filtrering eller sökning
+      const headers = ['Artikelnr', 'Benämning', 'Liggplats', 'Kategori', 'Roll / Typ', 'Antal'];
+      const colWidths = [12, 45, 15, 22, 16, 8];
       const rows = catalog.map(item => {
         const qty = selectedAccessories[item.artnr]?.count ?? item.count ?? item.antal ?? 1;
-        return {
-          'Artikelnr': item.artnr || '',
-          'Benämning': item.name || item.benamning || '',
-          'Liggplats': item.liggplats || '',
-          'Kategori': item.kategori || '',
-          'Roll / Typ': item.typ || item.roll || 'Tillbehör',
-          'Antal': qty
-        };
+        return [
+          item.artnr || '',
+          item.name || item.benamning || '',
+          item.liggplats || '',
+          item.kategori || '',
+          item.typ || item.roll || 'Tillbehör',
+          qty
+        ];
       });
-
-      const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.json_to_sheet(rows);
-
-      // Sätt kolumnbredder för god läsbarhet i Excel
-      ws['!cols'] = [
-        { wch: 12 }, // Artikelnr
-        { wch: 45 }, // Benämning
-        { wch: 15 }, // Liggplats
-        { wch: 22 }, // Kategori
-        { wch: 16 }, // Roll / Typ
-        { wch: 8 }   // Antal
-      ];
-
-      XLSX.utils.book_append_sheet(wb, ws, 'Reservdelar & Tillbehör');
 
       const d = new Date();
       const yyyy = d.getFullYear();
@@ -6388,6 +6375,29 @@
       const dd = String(d.getDate()).padStart(2, '0');
       const filename = `reservdelar_och_tillbehor_${yyyy}-${mm}-${dd}.xlsx`;
 
+      if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+        window.portalExportPreview.open({
+          title: 'Förhandsvisning – Reservdelar & Tillbehör',
+          fileName: filename,
+          sheets: [
+            {
+              name: 'Reservdelar & Tillbehör',
+              headers,
+              rows,
+              colWidths
+            }
+          ],
+          onExported: info => {
+            showToast(`Exporterade ${rows.length} artiklar till "${info.fileName}"!`);
+          }
+        });
+        return;
+      }
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      ws['!cols'] = colWidths.map(wch => ({ wch }));
+      XLSX.utils.book_append_sheet(wb, ws, 'Reservdelar & Tillbehör');
       XLSX.writeFile(wb, filename);
       showToast(`Exporterade alla ${rows.length} artiklar till "${filename}"!`);
     }
@@ -6459,43 +6469,68 @@
       const sys = state.inventory.systemItems;
       const extra = state.inventory.scannedLogs.filter(s => s.status === 'extra');
 
-      const reportRows = [
-        ...sys.map(i => ({
-          'Kontrollstatus': i.checked ? 'I LAGER (Stämmer)' : 'SAKNAS',
-          'Individnr': i.individ,
-          'Artikelnr': i.artikel,
-          'Serienummer': i.serienummer,
-          'Benämning': i.benamning,
-          'Lager': i.lager,
-          'Liggplats': i.liggplats,
-          'Systemstatus': i.status,
-          'Kontrollerad tid': i.checkedAt ? i.checkedAt.slice(0, 16).replace('T', ' ') : ''
-        })),
-        ...extra.map(e => ({
-          'Kontrollstatus': 'EJ I SYSTEMET (Finns fysiskt)',
-          'Individnr': e.code,
-          'Artikelnr': '-',
-          'Serienummer': '-',
-          'Benämning': 'Fanns fysiskt men saknades i systemfilen',
-          'Lager': 'Okänt',
-          'Liggplats': '-',
-          'Systemstatus': 'Ej i systemet',
-          'Kontrollerad tid': e.scannedAt ? e.scannedAt.slice(0, 16).replace('T', ' ') : ''
-        }))
+      const mainHeaders = ['Kontrollstatus', 'Individnr', 'Artikelnr', 'Serienummer', 'Benämning', 'Lager', 'Liggplats', 'Systemstatus', 'Kontrollerad tid'];
+      const mainColWidths = [26, 18, 14, 20, 42, 10, 14, 22, 18];
+      const mainRows = [
+        ...sys.map(i => [
+          i.checked ? 'I LAGER (Stämmer)' : 'SAKNAS',
+          i.individ || '',
+          i.artikel || '',
+          i.serienummer || '',
+          i.benamning || '',
+          i.lager || '',
+          i.liggplats || '',
+          i.status || '',
+          i.checkedAt ? i.checkedAt.slice(0, 16).replace('T', ' ') : ''
+        ]),
+        ...extra.map(e => [
+          'EJ I SYSTEMET (Finns fysiskt)',
+          e.code || '',
+          '-',
+          '-',
+          'Fanns fysiskt men saknades i systemfilen',
+          'Okänt',
+          '-',
+          'Ej i systemet',
+          e.scannedAt ? e.scannedAt.slice(0, 16).replace('T', ' ') : ''
+        ])
       ];
 
+      const sparesHeaders = ['Reservdel artnr', 'Antal', 'Benämning'];
+      const sparesColWidths = [18, 10, 36];
+      const sparesRows = state.inventory.spareParts.map(sp => [
+        sp.artnr || '',
+        sp.count ?? 0,
+        sp.name || ''
+      ]);
+
+      const fileName = `inventering_avstamning_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+      if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+        window.portalExportPreview.open({
+          title: 'Förhandsvisning – Rekond avstämning',
+          fileName,
+          sheets: [
+            { name: 'Avstämning', headers: mainHeaders, rows: mainRows, colWidths: mainColWidths },
+            { name: 'Reservdelar', headers: sparesHeaders, rows: sparesRows, colWidths: sparesColWidths }
+          ],
+          onExported: info => {
+            showToast(`Avstämningsrapport exporterad till "${info.fileName}"!`);
+          }
+        });
+        return;
+      }
+
       const wb = XLSX.utils.book_new();
-      const wsMain = XLSX.utils.json_to_sheet(reportRows);
+      const wsMain = XLSX.utils.aoa_to_sheet([mainHeaders, ...mainRows]);
+      wsMain['!cols'] = mainColWidths.map(wch => ({ wch }));
       XLSX.utils.book_append_sheet(wb, wsMain, 'Avstämning');
 
-      const wsSpares = XLSX.utils.json_to_sheet(state.inventory.spareParts.map(sp => ({
-        'Reservdel artnr': sp.artnr,
-        'Antal': sp.count,
-        'Benämning': sp.name
-      })));
+      const wsSpares = XLSX.utils.aoa_to_sheet([sparesHeaders, ...sparesRows]);
+      wsSpares['!cols'] = sparesColWidths.map(wch => ({ wch }));
       XLSX.utils.book_append_sheet(wb, wsSpares, 'Reservdelar');
 
-      XLSX.writeFile(wb, `inventering_avstamning_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      XLSX.writeFile(wb, fileName);
       showToast('Avstämningsrapport exporterad till Excel!');
     }
 
@@ -7927,6 +7962,9 @@
       setInterval(checkAlarms, 3000);
     });
   </script>
+
+  <!-- ==================== GEMENSAM EXPORT-FÖRHANDSVISNING ==================== -->
+  <script src="export/export-preview.js"></script>
 
   <!-- ==================== KONVERTERINGSSKRIPT ==================== -->
   <script src="convert/converter.js"></script>

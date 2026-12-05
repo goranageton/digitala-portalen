@@ -256,29 +256,47 @@
     }
 
     const statusLabels = { waiting: 'Väntar', received: 'Mottagen', replaced: 'Utbytt & Klar' };
-    const rows = [
-      ['Status', 'Gammalt Individnr', 'Nytt Individnr', 'Gammalt Serienr', 'Nytt Serienr', 'Artnr', 'Benämning', 'Notering', 'Uppdaterad'],
-      ...cases.map(c => [
-        statusLabels[c.status] || 'Väntar',
-        c.oldIndivid || '',
-        c.newIndivid || '',
-        c.oldSerial || '',
-        c.newSerial || '',
-        c.artikel || '',
-        c.benamning || '',
-        c.note || '',
-        formatDateTime(c.updatedAt)
-      ])
-    ];
+    const headers = ['Status', 'Gammalt Individnr', 'Nytt Individnr', 'Gammalt Serienr', 'Nytt Serienr', 'Artnr', 'Benämning', 'Notering', 'Uppdaterad'];
+    const colWidths = [15, 18, 18, 18, 18, 12, 42, 24, 18];
+    const dataRows = cases.map(c => [
+      statusLabels[c.status] || 'Väntar',
+      c.oldIndivid || '',
+      c.newIndivid || '',
+      c.oldSerial || '',
+      c.newSerial || '',
+      c.artikel || '',
+      c.benamning || '',
+      c.note || '',
+      formatDateTime(c.updatedAt)
+    ]);
 
-    const ws = window.XLSX.utils.aoa_to_sheet(rows);
-    ws['!cols'] = [
-      { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 18 },
-      { wch: 12 }, { wch: 42 }, { wch: 24 }, { wch: 18 }
-    ];
+    const fileName = `garantiutbyte_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+      window.portalExportPreview.open({
+        title: 'Förhandsvisning – Garantiutbyte',
+        fileName,
+        sheets: [
+          {
+            name: 'Garantiutbyte',
+            headers,
+            rows: dataRows,
+            colWidths
+          }
+        ],
+        onExported: info => {
+          if (typeof window.showToast === 'function') {
+            window.showToast(`Exporterade ${cases.length} garantiärenden till ${info.fileName}!`);
+          }
+        }
+      });
+      return;
+    }
+
+    const ws = window.XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+    ws['!cols'] = colWidths.map(wch => ({ wch }));
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, ws, 'Garantiutbyte');
-    const fileName = `garantiutbyte_${new Date().toISOString().slice(0, 10)}.xlsx`;
     window.XLSX.writeFile(wb, fileName);
     if (typeof window.showToast === 'function') {
       window.showToast(`Exporterade ${cases.length} garantiärenden till ${fileName}!`);
