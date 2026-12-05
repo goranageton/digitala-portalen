@@ -1518,11 +1518,11 @@
       scannerInput.onblur = function () {
         setTimeout(function () {
           if (!isViewVisible() || state.step !== 3 || state.batchModalOpen || isExportModalOpen()) return;
-          const tableSearchEl = document.getElementById('lk-table-search-input');
-          if (document.activeElement !== tableSearchEl) {
-            const currentScanner = document.getElementById('lk-barcode-scanner-input');
-            if (currentScanner) currentScanner.focus({ preventScroll: true });
-          }
+          const active = document.activeElement;
+          const activeTag = active && active.tagName ? active.tagName.toUpperCase() : '';
+          if (activeTag === 'SELECT' || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+          const currentScanner = document.getElementById('lk-barcode-scanner-input');
+          if (currentScanner) currentScanner.focus({ preventScroll: true });
         }, 80);
       };
     }
@@ -1684,9 +1684,10 @@
       return;
     }
     const scannerEl = document.getElementById('lk-barcode-scanner-input');
-    const searchEl = document.getElementById('lk-table-search-input');
     if (!scannerEl) return;
-    if (document.activeElement === scannerEl || document.activeElement === searchEl) return;
+    const active = document.activeElement;
+    const activeTag = active && active.tagName ? active.tagName.toUpperCase() : '';
+    if (active === scannerEl || activeTag === 'SELECT' || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key && e.key.length === 1) {
       scannerEl.focus({ preventScroll: true });
