@@ -757,7 +757,7 @@
             '</h2>' +
             '<span class="lk-btn lk-btn-primary lk-btn-lg">' +
               ICONS.sheet +
-              '<span>Välj Excel-fil från dator eller surfplatta</span>' +
+              '<span>Välj Excel-fil</span>' +
             '</span>' +
           '</div>' +
         '</div>';
