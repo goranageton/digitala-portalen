@@ -681,6 +681,16 @@
   gap: 0.45rem;
 }
 
+#view-lagerkontroll table.lk-table td .lk-copy-cell {
+  width: 100%;
+  min-width: 11rem;
+  justify-content: space-between;
+}
+
+#view-lagerkontroll table.lk-table td:first-child .lk-copy-cell {
+  min-width: 7.5rem;
+}
+
 #view-lagerkontroll .lk-copy-btn {
   display: inline-flex;
   align-items: center;

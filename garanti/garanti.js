@@ -771,12 +771,12 @@
         <tr class="${rowBg} hover:bg-slate-100/60 dark:hover:bg-slate-800/70 transition align-middle">
           <td class="py-1.5 px-2.5 text-center whitespace-nowrap">${badgeHtml}</td>
 
-          <!-- GAMMALT -> NYTT INDIVIDNR (1-rads kompakt) -->
+          <!-- GAMMALT -> NYTT INDIVIDNR (1-rads kompakt, spikrak linjering) -->
           <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">
-            <div class="inline-flex items-center gap-1 text-xs">
-              <span class="${oldIndCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}">${escapeHtml(c.oldIndivid || '–')}</span>
-              ${renderCopyBtn(c.id, 'oldIndivid', c.oldIndivid, 'gammalt individnr', copiedValues)}
-              <span class="text-slate-500 px-0.5">→</span>
+            <div class="inline-flex items-center gap-1.5 text-xs">
+              <span class="inline-block w-20 truncate ${oldIndCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}" title="${escapeHtml(c.oldIndivid || '–')}">${escapeHtml(c.oldIndivid || '–')}</span>
+              <span class="inline-flex w-6 shrink-0 justify-center">${renderCopyBtn(c.id, 'oldIndivid', c.oldIndivid, 'gammalt individnr', copiedValues)}</span>
+              <span class="text-slate-500 px-0.5 shrink-0">→</span>
               <input
                 id="gar-new-ind-${c.id}"
                 type="text"
@@ -784,18 +784,18 @@
                 placeholder="Nytt individnr..."
                 onchange="window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, false)"
                 onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, true); }"
-                class="w-28 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-slate-900 dark:text-white'} focus:outline-none focus:ring-2 focus:ring-brand-500"
+                class="w-28 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-slate-900 dark:text-white'} focus:outline-none focus:ring-2 focus:ring-brand-500 shrink-0"
               />
-              ${renderCopyBtn(c.id, 'newIndivid', c.newIndivid, 'nytt individnr', copiedValues)}
+              <span class="inline-flex w-6 shrink-0 justify-center">${renderCopyBtn(c.id, 'newIndivid', c.newIndivid, 'nytt individnr', copiedValues)}</span>
             </div>
           </td>
 
-          <!-- GAMMALT -> NYTT SERIENR (1-rads kompakt) -->
+          <!-- GAMMALT -> NYTT SERIENR (1-rads kompakt, spikrak linjering) -->
           <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">
-            <div class="inline-flex items-center gap-1 text-xs">
-              <span class="${oldSerCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}">${escapeHtml(c.oldSerial || '–')}</span>
-              ${renderCopyBtn(c.id, 'oldSerial', c.oldSerial, 'gammalt serienr', copiedValues)}
-              <span class="text-slate-500 px-0.5">→</span>
+            <div class="inline-flex items-center gap-1.5 text-xs">
+              <span class="inline-block w-36 truncate ${oldSerCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}" title="${escapeHtml(c.oldSerial || '–')}">${escapeHtml(c.oldSerial || '–')}</span>
+              <span class="inline-flex w-6 shrink-0 justify-center">${renderCopyBtn(c.id, 'oldSerial', c.oldSerial, 'gammalt serienr', copiedValues)}</span>
+              <span class="text-slate-500 px-0.5 shrink-0">→</span>
               <input
                 id="gar-new-ser-${c.id}"
                 type="text"
@@ -803,9 +803,9 @@
                 placeholder="Nytt serienr..."
                 onchange="window.portalGaranti.updateCaseField('${c.id}', 'newSerial', this.value, false)"
                 onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.portalGaranti.updateCaseField('${c.id}', 'newSerial', this.value, true); }"
-                class="w-32 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newSerCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-emerald-600 dark:text-emerald-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                class="w-32 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newSerCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-emerald-600 dark:text-emerald-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500 shrink-0"
               />
-              ${renderCopyBtn(c.id, 'newSerial', c.newSerial, 'nytt serienr', copiedValues)}
+              <span class="inline-flex w-6 shrink-0 justify-center">${renderCopyBtn(c.id, 'newSerial', c.newSerial, 'nytt serienr', copiedValues)}</span>
             </div>
           </td>
 
