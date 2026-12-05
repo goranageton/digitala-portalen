@@ -6389,7 +6389,7 @@
         return;
       }
       activeArticleSparesArtnr = cleanArt;
-      renderArticleSparesDropdown();
+      renderArticleSparesDropdown(true);
     }
 
     function closeArticleSparesDropdown() {
@@ -6433,13 +6433,13 @@
         }
       }
 
-      await syncInventoryToSupabase();
-      await saveState();
       renderSparePartsTable();
       renderArticleSparesDropdown();
+      await syncInventoryToSupabase();
+      await saveState();
     }
 
-    function renderArticleSparesDropdown() {
+    function renderArticleSparesDropdown(resetScroll = false) {
       const panel = document.getElementById('inv-article-spares-panel');
       if (!panel) return;
       if (!activeArticleSparesArtnr) {
@@ -6447,6 +6447,9 @@
         panel.innerHTML = '';
         return;
       }
+
+      const prevScrollEl = document.getElementById('inv-article-spares-scroll');
+      const prevScrollTop = (!resetScroll && prevScrollEl) ? prevScrollEl.scrollTop : 0;
 
       const artnr = activeArticleSparesArtnr;
       const { mainItem, targetTags, linked } = getLinkedSparesForArticle(artnr, activeArticleSparesShowCommon);
@@ -6512,7 +6515,7 @@
           </button>
         </div>
 
-        <div class="max-h-56 overflow-y-auto custom-scrollbar">
+        <div id="inv-article-spares-scroll" class="max-h-56 overflow-y-auto custom-scrollbar">
           ${rowsHtml}
         </div>
 
@@ -6526,6 +6529,11 @@
           </button>
         </div>
       `;
+
+      const nextScrollEl = document.getElementById('inv-article-spares-scroll');
+      if (nextScrollEl && prevScrollTop > 0) {
+        nextScrollEl.scrollTop = prevScrollTop;
+      }
     }
 
     function getAllAccessoryCategoryTags() {
