@@ -2132,7 +2132,7 @@
 
   <!-- ==================== MODAL: LÄGG TILL NY ARTIKEL I TILLBEHÖRSKATALOGEN ==================== -->
   <div id="add-catalog-article-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-700 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center">
@@ -2140,7 +2140,7 @@
           </div>
           <div>
             <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Lägg till ny artikel</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Utöka listan med artikelnr, benämning, liggplats, kategori & roll</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Utöka listan med artikelnr, benämning, liggplats, roll &amp; passar till-taggar</p>
           </div>
         </div>
         <button type="button" onclick="closeAddCatalogArticleModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center transition">
@@ -2149,31 +2149,18 @@
       </div>
 
       <form onsubmit="saveNewCatalogArticle(event)" class="space-y-3.5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Artikelnr *</label>
-            <input type="text" id="new-cat-artnr" required placeholder="T.ex. 81555" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <input type="text" id="new-cat-artnr" required placeholder="T.ex. 81555" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Liggplats</label>
-            <input type="text" id="new-cat-liggplats" placeholder="T.ex. Hylla 6-3 eller Skåp 1-1" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Benämning *</label>
-          <input type="text" id="new-cat-name" required placeholder="T.ex. Manschett till Omron M7..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Kategori</label>
-            <input type="text" id="new-cat-kategori" list="new-cat-kategori-list" placeholder="T.ex. Omron M7, Posifon, Evondos..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            <datalist id="new-cat-kategori-list"></datalist>
+            <input type="text" id="new-cat-liggplats" placeholder="T.ex. Hylla 6-3 eller Skåp 1-1" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div>
             <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Roll / Typ *</label>
-            <select id="new-cat-typ" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <select id="new-cat-typ" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer">
               <option value="Tillbehör">Tillbehör</option>
               <option value="Emballage">Emballage</option>
               <option value="Förbrukning">Förbrukning</option>
@@ -2181,6 +2168,25 @@
               <option value="Dokumentation">Dokumentation</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">Benämning *</label>
+          <input type="text" id="new-cat-name" required placeholder="T.ex. Manschett till Omron M7..." class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <!-- Klickbara Passar till-taggar (samma som i Redigera katalog) -->
+        <div class="space-y-2 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label id="new-cat-tags-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Passar till (0 valda):</label>
+            <div class="inline-flex items-center gap-1.5">
+              <input id="new-cat-custom-tag-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomTagToNewArticle();}" placeholder="Ny enhet / tagg..." class="h-8 w-40 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+              <button type="button" onclick="addCustomTagToNewArticle()" class="h-8 px-2.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-sky-600 hover:text-white text-slate-700 dark:text-slate-100 text-xs font-semibold transition">
+                + Lägg till
+              </button>
+            </div>
+          </div>
+          <div id="new-cat-tags-container" class="flex flex-wrap gap-1.5 p-2.5 rounded-2xl bg-slate-100/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80"></div>
         </div>
 
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
@@ -7886,19 +7892,71 @@
 
     // ==================== VY 2: LATHUNDAR, BILDER, PDF & WORD ====================
     // ==================== HANTERA ARTIKLAR I KATALOGEN ====================
+    let newCatalogArticleTags = [];
+
+    function renderNewArticleCategoryChips() {
+      const container = document.getElementById('new-cat-tags-container');
+      const labelEl = document.getElementById('new-cat-tags-label');
+      if (!container) return;
+
+      const tagSet = new Set(getAllAccessoryCategoryTags());
+      newCatalogArticleTags.forEach(t => { if (t) tagSet.add(t); });
+      const allTags = Array.from(tagSet).filter(t => t !== 'Gemensam').sort((a, b) => a.localeCompare(b, 'sv'));
+      if (tagSet.has('Gemensam')) allTags.push('Gemensam');
+
+      if (labelEl) {
+        labelEl.textContent = `Passar till (${newCatalogArticleTags.length} valda):`;
+      }
+
+      container.innerHTML = allTags.map(tag => {
+        const isSelected = newCatalogArticleTags.some(t => t.toLowerCase() === tag.toLowerCase());
+        const safeTag = tag.replace(/'/g, "\\'");
+        const chipCls = isSelected
+          ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/50'
+          : 'bg-white dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 hover:text-slate-900 dark:hover:text-slate-200';
+        return `
+          <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition select-none ${chipCls}">
+            <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleNewArticleCategoryTag('${safeTag}')" class="accent-emerald-500 rounded cursor-pointer" />
+            <span>${escapeAccHtml(tag)}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleNewArticleCategoryTag(tag) {
+      const idx = newCatalogArticleTags.findIndex(t => t.toLowerCase() === tag.toLowerCase());
+      if (idx >= 0) newCatalogArticleTags.splice(idx, 1);
+      else newCatalogArticleTags.push(tag);
+      renderNewArticleCategoryChips();
+    }
+
+    function addCustomTagToNewArticle() {
+      const input = document.getElementById('new-cat-custom-tag-input');
+      const raw = String(input?.value || '').trim();
+      if (!raw) return;
+      normalizeAccessoryCategories(raw).forEach(tag => {
+        if (!newCatalogArticleTags.some(t => t.toLowerCase() === tag.toLowerCase())) {
+          newCatalogArticleTags.push(tag);
+        }
+      });
+      if (input) input.value = '';
+      renderNewArticleCategoryChips();
+    }
+
     function openAddCatalogArticleModal() {
       document.getElementById('new-cat-artnr').value = '';
       document.getElementById('new-cat-name').value = '';
       document.getElementById('new-cat-liggplats').value = '';
-      document.getElementById('new-cat-kategori').value = '';
       document.getElementById('new-cat-typ').value = 'Tillbehör';
+      const customTagInput = document.getElementById('new-cat-custom-tag-input');
+      if (customTagInput) customTagInput.value = '';
       ensureInventoryStruct();
-      const cats = getAllAccessoryCategoryTags();
-      const dl = document.getElementById('new-cat-kategori-list');
-      if (dl) {
-        dl.innerHTML = cats.map(c => `<option value="${escapeAccHtml(c)}"></option>`).join('');
-      }
+      // Förvälj aktivt kategorifilter om ett specifikt filter är valt i modalen
+      const activeCat = document.getElementById('acc-category-filter')?.value || 'all';
+      newCatalogArticleTags = activeCat && activeCat !== 'all' ? [activeCat] : [];
+      renderNewArticleCategoryChips();
       document.getElementById('add-catalog-article-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-cat-artnr')?.focus(), 50);
     }
 
     function closeAddCatalogArticleModal() {
@@ -7911,7 +7969,7 @@
       const artnr = document.getElementById('new-cat-artnr').value.trim();
       const name = document.getElementById('new-cat-name').value.trim();
       const liggplats = document.getElementById('new-cat-liggplats').value.trim() || '–';
-      const kategorier = normalizeAccessoryCategories(document.getElementById('new-cat-kategori').value.trim() || 'Gemensam');
+      const kategorier = normalizeAccessoryCategories(newCatalogArticleTags.length ? newCatalogArticleTags : ['Gemensam']);
       const typ = document.getElementById('new-cat-typ').value.trim() || 'Tillbehör';
 
       if (!artnr || !name) {
