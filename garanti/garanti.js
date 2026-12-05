@@ -784,7 +784,7 @@
                 placeholder="Nytt individnr..."
                 onchange="window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, false)"
                 onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, true); }"
-                class="w-28 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-slate-900 dark:text-white'} focus:outline-none focus:ring-2 focus:ring-brand-500 shrink-0"
+                class="w-28 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-emerald-600 dark:text-emerald-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500 shrink-0"
               />
               <span class="inline-flex w-6 shrink-0 justify-center">${renderCopyBtn(c.id, 'newIndivid', c.newIndivid, 'nytt individnr', copiedValues)}</span>
             </div>
