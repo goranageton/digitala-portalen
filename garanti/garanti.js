@@ -268,9 +268,19 @@
     }
 
     const statusLabels = { waiting: 'Väntar', received: 'Mottagen', replaced: 'Utbytt & Klar' };
+    const statusOrder = { replaced: 0, received: 1, waiting: 2 };
+    const sortedCases = [...cases].sort((a, b) => {
+      const ra = statusOrder[a.status] ?? 2;
+      const rb = statusOrder[b.status] ?? 2;
+      if (ra !== rb) return ra - rb;
+      const aHasNew = (a.newIndivid || a.newSerial) ? 0 : 1;
+      const bHasNew = (b.newIndivid || b.newSerial) ? 0 : 1;
+      return aHasNew - bHasNew;
+    });
+
     const headers = ['Status', 'Gammalt Individnr', 'Nytt Individnr', 'Gammalt Serienr', 'Nytt Serienr', 'Artnr', 'Benämning', 'Notering', 'Uppdaterad'];
     const colWidths = [15, 18, 18, 18, 18, 12, 42, 24, 18];
-    const dataRows = cases.map(c => [
+    const dataRows = sortedCases.map(c => [
       statusLabels[c.status] || 'Väntar',
       c.oldIndivid || '',
       c.newIndivid || '',
