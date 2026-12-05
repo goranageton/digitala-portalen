@@ -1821,7 +1821,7 @@
 
   <!-- ==================== MODAL: LÄGG TILL RESERVDEL & TILLBEHÖR (KATALOG & EXCEL) ==================== -->
   <div id="inv-spares-catalog-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl max-w-6xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden">
       <!-- Modal Header -->
       <div class="p-5 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
@@ -1922,18 +1922,17 @@
         </table>
       </div>
 
-      <!-- Flik 2: Redigera katalog -->
+      <!-- Flik 2: Redigera katalog (klicka på rad för att redigera, en rad åt gången) -->
       <div id="acc-view-edit" class="hidden flex-1 overflow-y-auto custom-scrollbar">
-        <datalist id="acc-edit-category-datalist"></datalist>
         <table class="w-full text-left border-collapse text-xs">
           <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-extrabold uppercase text-[11px] border-b border-slate-200 dark:border-slate-700">
             <tr>
-              <th class="py-2.5 px-3 w-32">Artikelnr</th>
-              <th class="py-2.5 px-3 min-w-[240px]">Benämning</th>
-              <th class="py-2.5 px-3 w-36">Liggplats</th>
-              <th class="py-2.5 px-3 w-44">Kategori</th>
-              <th class="py-2.5 px-3 w-40">Roll / Typ</th>
-              <th class="py-2.5 px-3 w-36 text-right">Åtgärd</th>
+              <th class="py-2.5 px-3 w-28">Artikelnr</th>
+              <th class="py-2.5 px-3 min-w-[300px]">Benämning</th>
+              <th class="py-2.5 px-3 w-32">Liggplats</th>
+              <th class="py-2.5 px-3 w-64">Passar till</th>
+              <th class="py-2.5 px-3 w-36">Roll / Typ</th>
+              <th class="py-2.5 px-3 w-24 text-right">Åtgärd</th>
             </tr>
           </thead>
           <tbody id="acc-edit-tbody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
@@ -1959,19 +1958,12 @@
       <!-- Sticky Footer Bar (Redigera katalog) -->
       <div id="acc-footer-edit" class="hidden p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
         <div id="acc-edit-status" class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <i class="fa-solid fa-circle-check text-emerald-500"></i>
-          <span>Alla ändringar sparade</span>
+          <i class="fa-solid fa-hand-pointer text-sky-400"></i>
+          <span>Klicka på en rad för att redigera • Enter sparar • Esc avbryter</span>
         </div>
         <div class="flex items-center gap-2">
-          <button id="acc-discard-all-btn" type="button" onclick="discardAllCatalogDrafts()" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-bold transition">
-            Ångra ändringar
-          </button>
           <button type="button" onclick="closeSparePartsModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-xs font-bold transition">
             Stäng
-          </button>
-          <button id="acc-save-all-btn" type="button" disabled onclick="saveAllCatalogEdits()" class="px-5 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-700 text-slate-500 text-xs font-extrabold cursor-not-allowed opacity-50 flex items-center gap-1.5 transition">
-            <i class="fa-solid fa-floppy-disk"></i>
-            <span>Spara alla ändringar</span>
           </button>
         </div>
       </div>
@@ -2570,74 +2562,166 @@
     let realtimeChannel = null;
 
     // Standardkatalog för reservdelar och tillbehör (från lagerlistan)
+    const STANDARD_ACCESSORY_CATEGORIES = [
+      'Omron M7',
+      'A&D 656',
+      'NattUgla Enkel',
+      'NattUgla Avancerad',
+      'Pico Pro',
+      'Nano 4G',
+      'Active',
+      'Active Gen 2',
+      'MS6110BT',
+      'Evondos E300',
+      'Evondos Anna',
+      'Dosell 3.0',
+      'Gemensam'
+    ];
+
+    const LEGACY_CATEGORY_SPLIT_MAP = {
+      'omron m7 / a&d 656': ['Omron M7', 'A&D 656'],
+      'omron m7/a&d 656': ['Omron M7', 'A&D 656'],
+      'evondos e300/anna': ['Evondos E300', 'Evondos Anna'],
+      'evondos e300 / anna': ['Evondos E300', 'Evondos Anna'],
+      'evondos e300 / evondos anna': ['Evondos E300', 'Evondos Anna'],
+      'evondos': ['Evondos E300', 'Evondos Anna'],
+      'pico pro / nano': ['Pico Pro', 'Nano 4G'],
+      'pico pro/nano': ['Pico Pro', 'Nano 4G'],
+      'pico pro / nano 4g': ['Pico Pro', 'Nano 4G'],
+      'posifon active / tillbehör': ['Active', 'Active Gen 2'],
+      'nattugla': ['NattUgla Enkel', 'NattUgla Avancerad'],
+      'dosell': ['Dosell 3.0'],
+      'småenheter / larm': ['Pico Pro', 'Nano 4G', 'Active', 'Active Gen 2'],
+      'allmän / förbrukning': ['Gemensam'],
+      'allmän': ['Gemensam'],
+      'emballage': ['Gemensam'],
+      'övrigt': ['Gemensam']
+    };
+
+    function normalizeAccessoryCategories(rawInput) {
+      const rawList = Array.isArray(rawInput)
+        ? rawInput
+        : String(rawInput || '').split(/[,;]+/);
+
+      const result = [];
+      const seen = new Set();
+      const addTag = (tag) => {
+        const clean = String(tag || '').trim();
+        if (!clean) return;
+        const lower = clean.toLowerCase();
+        if (LEGACY_CATEGORY_SPLIT_MAP[lower]) {
+          LEGACY_CATEGORY_SPLIT_MAP[lower].forEach(addTag);
+          return;
+        }
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          result.push(clean);
+        }
+      };
+
+      rawList.forEach(part => {
+        const clean = String(part || '').trim();
+        if (!clean) return;
+        const lower = clean.toLowerCase();
+        if (LEGACY_CATEGORY_SPLIT_MAP[lower]) {
+          LEGACY_CATEGORY_SPLIT_MAP[lower].forEach(addTag);
+        } else {
+          addTag(clean);
+        }
+      });
+
+      return result.length ? result : ['Gemensam'];
+    }
+
+    function getItemCategories(item) {
+      if (!item) return ['Gemensam'];
+      if (Array.isArray(item.kategorier) && item.kategorier.length) {
+        return normalizeAccessoryCategories(item.kategorier);
+      }
+      return normalizeAccessoryCategories(item.kategori);
+    }
+
+    function normalizeAccessoryItem(item) {
+      const kategorier = getItemCategories(item);
+      return {
+        ...item,
+        artnr: String(item.artnr || '').trim(),
+        name: String(item.name || item.benamning || '').trim(),
+        liggplats: String(item.liggplats || '–').trim() || '–',
+        typ: String(item.typ || item.roll || 'Tillbehör').trim() || 'Tillbehör',
+        kategorier,
+        kategori: kategorier.join(', ')
+      };
+    }
+
     const DEFAULT_ACCESSORIES_CATALOG = [
-      { kategori: 'Omron M7', typ: 'Huvudartikel', artnr: '81549', name: 'Blodtrycksmätare Omron M7', liggplats: '–' },
-      { kategori: 'Omron M7', typ: 'Huvudartikel', artnr: '90341', name: 'Blodtrycksmätare Omron M7 (Svart)', liggplats: '–' },
-      { kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81551', name: 'Manschett till Omron M7 Intelli IT-AFIB (22-42 cm)', liggplats: 'Hylla 6-3' },
-      { kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81548', name: 'Nätadapter till Omron M7 IT-AFIB', liggplats: 'Skåp 1-1' },
-      { kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81550', name: 'Batterilucka till Omron M7 Intelli IT-AFIB', liggplats: 'Hylla 4-5' },
-      { kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81547', name: 'Nippel till Omron M7 Intelli IT-AFIB', liggplats: 'Hylla 4-5' },
-      { kategori: 'Omron M7', typ: 'Tillbehör', artnr: '83388', name: 'Väska till Omron M7 modeller', liggplats: 'Hylla 6-3' },
-      { kategori: 'Omron M7 / A&D 656', typ: 'Emballage', artnr: '84320', name: 'Wellåda 250x200x130mm (Omron/A&D 656)', liggplats: 'Hylla 3-3' },
-      { kategori: 'Gemensam', typ: 'Förbrukning', artnr: '86385', name: 'Batteri INDUSTRI 1.5V AA DP10', liggplats: 'Skåp 1-2' },
-      { kategori: 'A&D 656', typ: 'Huvudartikel', artnr: '82730', name: 'A&D 656 automatisk blodtrycksmätare', liggplats: '–' },
-      { kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82741', name: 'Manschett S (16-24 cm) med 1 meter slang', liggplats: 'Hylla 6-2' },
-      { kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82739', name: 'Manschett M+L (22-42 cm) med 1 meter slang', liggplats: 'Hylla 6-2' },
-      { kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82742', name: 'Nätadapter till Blodtrycksmätare A&D 656', liggplats: 'Skåp 1-1' },
-      { kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82743', name: 'Bärväska till Blodtrycksmätare A&D 656', liggplats: 'Hylla 6-2' },
-      { kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82746', name: 'Batterilucka till Blodtrycksmätare A&D 656', liggplats: 'Hylla 4-4' },
-      { kategori: 'NattUgla Enkel', typ: 'Huvudartikel', artnr: '86983', name: 'Digital tillsyn NattUgla Enkel (kamera) inkl. fäste, extern antenn', liggplats: '–' },
-      { kategori: 'NattUgla Avancerad', typ: 'Huvudartikel', artnr: '86991', name: 'Digital tillsyn NattUgla Avancerad (kamera & sensor) inkl. fäste, extern antenn', liggplats: '–' },
-      { kategori: 'NattUgla', typ: 'Tillbehör', artnr: '86990', name: 'Räckviddsförlängare 4G-Antenn', liggplats: 'Skåp 1-4' },
-      { kategori: 'NattUgla', typ: 'Tillbehör', artnr: '86985', name: 'Fäste Kamera takfäste / väggfäste', liggplats: 'Skåp 1-4' },
-      { kategori: 'NattUgla', typ: 'Tillbehör', artnr: '90277', name: 'Nätverkskabel 5m NattUgla', liggplats: 'Skåp 1-4' },
-      { kategori: 'NattUgla', typ: 'Tillbehör', artnr: '87667', name: 'Strömförsörjningskabel inkl. adapter', liggplats: 'Skåp 1-4' },
-      { kategori: 'Pico Pro', typ: 'Huvudartikel', artnr: '86390', name: 'Mobilt trygghetslarm Pico Pro med halsband', liggplats: '–' },
-      { kategori: 'Pico Pro / Nano', typ: 'Tillbehör', artnr: '86413', name: 'Posifon halsband', liggplats: 'Hylla 4-7' },
-      { kategori: 'Pico Pro / Nano', typ: 'Tillbehör', artnr: '86404', name: 'Transformator/Adapter Pico Pro och Nano', liggplats: 'Hylla 4-8' },
-      { kategori: 'Pico Pro', typ: 'Tillbehör', artnr: '86405', name: 'Laddkabel till Pico Pro (utan transformator)', liggplats: 'Hylla 4-8' },
-      { kategori: 'Nano 4G', typ: 'Huvudartikel', artnr: '86391', name: 'Mobilt trygghetslarm Nano 4G bärbar/förberedd för fästanordning', liggplats: '–' },
-      { kategori: 'Nano 4G', typ: 'Tillbehör', artnr: '86406', name: 'Laddkabel till Nano 4G (utan transformator)', liggplats: 'Hylla 4-8' },
-      { kategori: 'Nano 4G', typ: 'Tillbehör', artnr: '86407', name: 'Halsband/karbinhake fäste till Nano 4G', liggplats: 'Hylla 4-8' },
-      { kategori: 'Active', typ: 'Huvudartikel', artnr: '86392', name: 'Mobilt trygghetslarm Active med armband', liggplats: '–' },
-      { kategori: 'Active Gen 2', typ: 'Huvudartikel', artnr: '88046', name: 'Mobilt trygghetslarm Active med armband Gen 2 med hemmafyr', liggplats: '–' },
-      { kategori: 'Active Gen 2', typ: 'Tillbehör', artnr: '88047', name: 'Inomhuspositioneringsfyr BLE till Active Gen 2', liggplats: 'Hylla 4-9' },
-      { kategori: 'Active', typ: 'Tillbehör', artnr: '86408', name: 'Laddare Posifon Active komplett (Reservdel)', liggplats: 'Hylla 4-8' },
-      { kategori: 'Active', typ: 'Tillbehör', artnr: '86409', name: 'Armband Active (Reservdel)', liggplats: 'Hylla 4-8' },
-      { kategori: 'Posifon Active / Tillbehör', typ: 'Emballage', artnr: '84321', name: 'Wellåda 180x120x80mm', liggplats: 'Hylla 3-2' },
-      { kategori: 'MS6110BT', typ: 'Huvudartikel', artnr: '82469', name: 'Personvåg trådlös dubbelsidig medicinsk golvvåg MS6110BT', liggplats: '–' },
-      { kategori: 'MS6110BT', typ: 'Tillbehör', artnr: '83679', name: 'Fot till MS6110BT', liggplats: 'Hylla 1-1' },
-      { kategori: 'MS6110BT', typ: 'Tillbehör', artnr: '83280', name: 'Adaptor 12V2A EUplug för MS6110BT', liggplats: 'Skåp 1-1' },
-      { kategori: 'MS6110BT', typ: 'Emballage', artnr: '84322', name: 'Wellåda 370x370x90mm', liggplats: 'Hylla 1-1' },
-      { kategori: 'Evondos E300', typ: 'Huvudartikel', artnr: '83322', name: 'Läkemedelsautomat Evondos E300', liggplats: '–' },
-      { kategori: 'Evondos Anna', typ: 'Huvudartikel', artnr: '87613', name: 'Läkemedelsautomat Evondos Anna', liggplats: '–' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '85725', name: 'Evondos plastfack baksida för medicinkort (1 del)', liggplats: 'Hylla 2-1' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '88749', name: 'Metallbygel till strömförsörjningskabel', liggplats: 'Hylla 4-7' },
-      { kategori: 'Evondos E300', typ: 'Tillbehör', artnr: '83697', name: 'Evondos E300 strömförsörjning', liggplats: 'Skåp 1-2' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '83699', name: 'Kassett för dosrulle (2 delar)', liggplats: 'Hylla 2-1' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '83700', name: 'Rörspole för kassett (1 del)', liggplats: 'Hylla 4-7' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '83698', name: 'Evondos lucka baksida (1 del)', liggplats: 'Hylla 2-1' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '83694', name: 'Evondos Nödnyckel', liggplats: 'Hylla 4-7' },
-      { kategori: 'Evondos E300/Anna', typ: 'Tillbehör', artnr: '83696', name: 'Evondos Tejp (ark med 24 tejpbitar)', liggplats: 'Hylla 4-7' },
-      { kategori: 'Evondos E300', typ: 'Dokumentation', artnr: '84310', name: 'Bruksanvisning för patient E300', liggplats: 'Hylla 2-3' },
-      { kategori: 'Evondos', typ: 'Emballage', artnr: '86576', name: 'Evondos Överdel till innerkartong (10 st/förp)', liggplats: 'Hylla 7-4' },
-      { kategori: 'Evondos', typ: 'Emballage', artnr: '86577', name: 'Evondos Underdel till innerkartong (10 st/förp)', liggplats: 'Hylla 7-4' },
-      { kategori: 'Evondos E300', typ: 'Emballage', artnr: '84308', name: 'Ytterkartong för Evondos E300', liggplats: 'Hylla 1-4' },
-      { kategori: 'Evondos Anna', typ: 'Emballage', artnr: '87674', name: 'Ytterkartong till Evondos Anna', liggplats: 'Hylla 1-3' },
-      { kategori: 'Dosell 3.0', typ: 'Huvudartikel', artnr: '89515', name: 'Läkemedelsautomat Dosell version 3.0', liggplats: '–' },
-      { kategori: 'Dosell 3.0', typ: 'Huvudartikel', artnr: '89514', name: 'Läkemedelsautomat Dosell version 3.0 med administrationstjänst', liggplats: '–' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '85165', name: 'Grön lucka till Dosell Läkemedelsautomat', liggplats: 'Hylla 2-3' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '86959', name: 'Grön lucka till Dosell Låst modell', liggplats: 'Hylla 2-4' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '85166', name: 'Vit front och grön lucka till Dosell Läkemedelsautomat', liggplats: 'Hylla 7-1' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '83851', name: 'Dosell Laddare', liggplats: 'Skåp 1-2' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '83848', name: 'Fysiskt lås & nyckel till Dosell Läkemedelsautomater', liggplats: 'Hylla 2-2' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '83846', name: 'Dosell Sax', liggplats: 'Hylla 4-6' },
-      { kategori: 'Dosell', typ: 'Tillbehör', artnr: '83847', name: 'Dosell Bordsstativ', liggplats: 'Hylla 2-3' },
-      { kategori: 'Dosell', typ: 'Emballage', artnr: '84339', name: 'Wellåda 320x210x400mm 0201 SE70C Utan tryck (Lager 96)', liggplats: 'Hylla 2-4' },
-      { kategori: 'Allmän / Förbrukning', typ: 'Förbrukning', artnr: '24836', name: 'Batteri INDUSTRI 1,5V AAA DP10', liggplats: 'Skåp 1-3' },
-      { kategori: 'Allmän / Förbrukning', typ: 'Förbrukning', artnr: '71566', name: 'Batteri AA/LR6 16-pack', liggplats: 'Skåp 1-2' },
-      { kategori: 'Småenheter / Larm', typ: 'Emballage', artnr: '89327', name: 'Wellåda 138x98x96mm Vit/Brun Stansad', liggplats: 'Hylla 3-2' },
-      { kategori: 'Emballage', typ: 'Emballage', artnr: '84323', name: 'Stötdämpande papper, brunt 70g 700mm x 350m kraftliner', liggplats: 'Hylla 3-2' }
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Huvudartikel', artnr: '81549', name: 'Blodtrycksmätare Omron M7', liggplats: '–' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Huvudartikel', artnr: '90341', name: 'Blodtrycksmätare Omron M7 (Svart)', liggplats: '–' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81551', name: 'Manschett till Omron M7 Intelli IT-AFIB (22-42 cm)', liggplats: 'Hylla 6-3' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81548', name: 'Nätadapter till Omron M7 IT-AFIB', liggplats: 'Skåp 1-1' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81550', name: 'Batterilucka till Omron M7 Intelli IT-AFIB', liggplats: 'Hylla 4-5' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Tillbehör', artnr: '81547', name: 'Nippel till Omron M7 Intelli IT-AFIB', liggplats: 'Hylla 4-5' },
+      { kategorier: ['Omron M7'], kategori: 'Omron M7', typ: 'Tillbehör', artnr: '83388', name: 'Väska till Omron M7 modeller', liggplats: 'Hylla 6-3' },
+      { kategorier: ['Omron M7', 'A&D 656'], kategori: 'Omron M7, A&D 656', typ: 'Emballage', artnr: '84320', name: 'Wellåda 250x200x130mm (Omron/A&D 656)', liggplats: 'Hylla 3-3' },
+      { kategorier: ['Gemensam'], kategori: 'Gemensam', typ: 'Förbrukning', artnr: '86385', name: 'Batteri INDUSTRI 1.5V AA DP10', liggplats: 'Skåp 1-2' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Huvudartikel', artnr: '82730', name: 'A&D 656 automatisk blodtrycksmätare', liggplats: '–' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82741', name: 'Manschett S (16-24 cm) med 1 meter slang', liggplats: 'Hylla 6-2' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82739', name: 'Manschett M+L (22-42 cm) med 1 meter slang', liggplats: 'Hylla 6-2' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82742', name: 'Nätadapter till Blodtrycksmätare A&D 656', liggplats: 'Skåp 1-1' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82743', name: 'Bärväska till Blodtrycksmätare A&D 656', liggplats: 'Hylla 6-2' },
+      { kategorier: ['A&D 656'], kategori: 'A&D 656', typ: 'Tillbehör', artnr: '82746', name: 'Batterilucka till Blodtrycksmätare A&D 656', liggplats: 'Hylla 4-4' },
+      { kategorier: ['NattUgla Enkel'], kategori: 'NattUgla Enkel', typ: 'Huvudartikel', artnr: '86983', name: 'Digital tillsyn NattUgla Enkel (kamera) inkl. fäste, extern antenn', liggplats: '–' },
+      { kategorier: ['NattUgla Avancerad'], kategori: 'NattUgla Avancerad', typ: 'Huvudartikel', artnr: '86991', name: 'Digital tillsyn NattUgla Avancerad (kamera & sensor) inkl. fäste, extern antenn', liggplats: '–' },
+      { kategorier: ['NattUgla Enkel', 'NattUgla Avancerad'], kategori: 'NattUgla Enkel, NattUgla Avancerad', typ: 'Tillbehör', artnr: '86990', name: 'Räckviddsförlängare 4G-Antenn', liggplats: 'Skåp 1-4' },
+      { kategorier: ['NattUgla Enkel', 'NattUgla Avancerad'], kategori: 'NattUgla Enkel, NattUgla Avancerad', typ: 'Tillbehör', artnr: '86985', name: 'Fäste Kamera takfäste / väggfäste', liggplats: 'Skåp 1-4' },
+      { kategorier: ['NattUgla Enkel', 'NattUgla Avancerad'], kategori: 'NattUgla Enkel, NattUgla Avancerad', typ: 'Tillbehör', artnr: '90277', name: 'Nätverkskabel 5m NattUgla', liggplats: 'Skåp 1-4' },
+      { kategorier: ['NattUgla Enkel', 'NattUgla Avancerad'], kategori: 'NattUgla Enkel, NattUgla Avancerad', typ: 'Tillbehör', artnr: '87667', name: 'Strömförsörjningskabel inkl. adapter', liggplats: 'Skåp 1-4' },
+      { kategorier: ['Pico Pro'], kategori: 'Pico Pro', typ: 'Huvudartikel', artnr: '86390', name: 'Mobilt trygghetslarm Pico Pro med halsband', liggplats: '–' },
+      { kategorier: ['Pico Pro', 'Nano 4G'], kategori: 'Pico Pro, Nano 4G', typ: 'Tillbehör', artnr: '86413', name: 'Posifon halsband', liggplats: 'Hylla 4-7' },
+      { kategorier: ['Pico Pro', 'Nano 4G'], kategori: 'Pico Pro, Nano 4G', typ: 'Tillbehör', artnr: '86404', name: 'Transformator/Adapter Pico Pro och Nano', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Pico Pro'], kategori: 'Pico Pro', typ: 'Tillbehör', artnr: '86405', name: 'Laddkabel till Pico Pro (utan transformator)', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Nano 4G'], kategori: 'Nano 4G', typ: 'Huvudartikel', artnr: '86391', name: 'Mobilt trygghetslarm Nano 4G bärbar/förberedd för fästanordning', liggplats: '–' },
+      { kategorier: ['Nano 4G'], kategori: 'Nano 4G', typ: 'Tillbehör', artnr: '86406', name: 'Laddkabel till Nano 4G (utan transformator)', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Nano 4G'], kategori: 'Nano 4G', typ: 'Tillbehör', artnr: '86407', name: 'Halsband/karbinhake fäste till Nano 4G', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Active'], kategori: 'Active', typ: 'Huvudartikel', artnr: '86392', name: 'Mobilt trygghetslarm Active med armband', liggplats: '–' },
+      { kategorier: ['Active Gen 2'], kategori: 'Active Gen 2', typ: 'Huvudartikel', artnr: '88046', name: 'Mobilt trygghetslarm Active med armband Gen 2 med hemmafyr', liggplats: '–' },
+      { kategorier: ['Active Gen 2'], kategori: 'Active Gen 2', typ: 'Tillbehör', artnr: '88047', name: 'Inomhuspositioneringsfyr BLE till Active Gen 2', liggplats: 'Hylla 4-9' },
+      { kategorier: ['Active'], kategori: 'Active', typ: 'Tillbehör', artnr: '86408', name: 'Laddare Posifon Active komplett (Reservdel)', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Active'], kategori: 'Active', typ: 'Tillbehör', artnr: '86409', name: 'Armband Active (Reservdel)', liggplats: 'Hylla 4-8' },
+      { kategorier: ['Active', 'Active Gen 2'], kategori: 'Active, Active Gen 2', typ: 'Emballage', artnr: '84321', name: 'Wellåda 180x120x80mm', liggplats: 'Hylla 3-2' },
+      { kategorier: ['MS6110BT'], kategori: 'MS6110BT', typ: 'Huvudartikel', artnr: '82469', name: 'Personvåg trådlös dubbelsidig medicinsk golvvåg MS6110BT', liggplats: '–' },
+      { kategorier: ['MS6110BT'], kategori: 'MS6110BT', typ: 'Tillbehör', artnr: '83679', name: 'Fot till MS6110BT', liggplats: 'Hylla 1-1' },
+      { kategorier: ['MS6110BT'], kategori: 'MS6110BT', typ: 'Tillbehör', artnr: '83280', name: 'Adaptor 12V2A EUplug för MS6110BT', liggplats: 'Skåp 1-1' },
+      { kategorier: ['MS6110BT'], kategori: 'MS6110BT', typ: 'Emballage', artnr: '84322', name: 'Wellåda 370x370x90mm', liggplats: 'Hylla 1-1' },
+      { kategorier: ['Evondos E300'], kategori: 'Evondos E300', typ: 'Huvudartikel', artnr: '83322', name: 'Läkemedelsautomat Evondos E300', liggplats: '–' },
+      { kategorier: ['Evondos Anna'], kategori: 'Evondos Anna', typ: 'Huvudartikel', artnr: '87613', name: 'Läkemedelsautomat Evondos Anna', liggplats: '–' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '85725', name: 'Evondos plastfack baksida för medicinkort (1 del)', liggplats: 'Hylla 2-1' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '88749', name: 'Metallbygel till strömförsörjningskabel', liggplats: 'Hylla 4-7' },
+      { kategorier: ['Evondos E300'], kategori: 'Evondos E300', typ: 'Tillbehör', artnr: '83697', name: 'Evondos E300 strömförsörjning', liggplats: 'Skåp 1-2' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '83699', name: 'Kassett för dosrulle (2 delar)', liggplats: 'Hylla 2-1' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '83700', name: 'Rörspole för kassett (1 del)', liggplats: 'Hylla 4-7' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '83698', name: 'Evondos lucka baksida (1 del)', liggplats: 'Hylla 2-1' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '83694', name: 'Evondos Nödnyckel', liggplats: 'Hylla 4-7' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Tillbehör', artnr: '83696', name: 'Evondos Tejp (ark med 24 tejpbitar)', liggplats: 'Hylla 4-7' },
+      { kategorier: ['Evondos E300'], kategori: 'Evondos E300', typ: 'Dokumentation', artnr: '84310', name: 'Bruksanvisning för patient E300', liggplats: 'Hylla 2-3' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Emballage', artnr: '86576', name: 'Evondos Överdel till innerkartong (10 st/förp)', liggplats: 'Hylla 7-4' },
+      { kategorier: ['Evondos E300', 'Evondos Anna'], kategori: 'Evondos E300, Evondos Anna', typ: 'Emballage', artnr: '86577', name: 'Evondos Underdel till innerkartong (10 st/förp)', liggplats: 'Hylla 7-4' },
+      { kategorier: ['Evondos E300'], kategori: 'Evondos E300', typ: 'Emballage', artnr: '84308', name: 'Ytterkartong för Evondos E300', liggplats: 'Hylla 1-4' },
+      { kategorier: ['Evondos Anna'], kategori: 'Evondos Anna', typ: 'Emballage', artnr: '87674', name: 'Ytterkartong till Evondos Anna', liggplats: 'Hylla 1-3' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Huvudartikel', artnr: '89515', name: 'Läkemedelsautomat Dosell version 3.0', liggplats: '–' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Huvudartikel', artnr: '89514', name: 'Läkemedelsautomat Dosell version 3.0 med administrationstjänst', liggplats: '–' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '85165', name: 'Grön lucka till Dosell Läkemedelsautomat', liggplats: 'Hylla 2-3' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '86959', name: 'Grön lucka till Dosell Låst modell', liggplats: 'Hylla 2-4' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '85166', name: 'Vit front och grön lucka till Dosell Läkemedelsautomat', liggplats: 'Hylla 7-1' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '83851', name: 'Dosell Laddare', liggplats: 'Skåp 1-2' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '83848', name: 'Fysiskt lås & nyckel till Dosell Läkemedelsautomater', liggplats: 'Hylla 2-2' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '83846', name: 'Dosell Sax', liggplats: 'Hylla 4-6' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Tillbehör', artnr: '83847', name: 'Dosell Bordsstativ', liggplats: 'Hylla 2-3' },
+      { kategorier: ['Dosell 3.0'], kategori: 'Dosell 3.0', typ: 'Emballage', artnr: '84339', name: 'Wellåda 320x210x400mm 0201 SE70C Utan tryck (Lager 96)', liggplats: 'Hylla 2-4' },
+      { kategorier: ['Gemensam'], kategori: 'Gemensam', typ: 'Förbrukning', artnr: '24836', name: 'Batteri INDUSTRI 1,5V AAA DP10', liggplats: 'Skåp 1-3' },
+      { kategorier: ['Gemensam'], kategori: 'Gemensam', typ: 'Förbrukning', artnr: '71566', name: 'Batteri AA/LR6 16-pack', liggplats: 'Skåp 1-2' },
+      { kategorier: ['Pico Pro', 'Nano 4G', 'Active', 'Active Gen 2'], kategori: 'Pico Pro, Nano 4G, Active, Active Gen 2', typ: 'Emballage', artnr: '89327', name: 'Wellåda 138x98x96mm Vit/Brun Stansad', liggplats: 'Hylla 3-2' },
+      { kategorier: ['Gemensam'], kategori: 'Gemensam', typ: 'Emballage', artnr: '84323', name: 'Stötdämpande papper, brunt 70g 700mm x 350m kraftliner', liggplats: 'Hylla 3-2' }
     ];
 
     // Fastställd ordning för artiklar under "Antal rekondade" (enligt statistik-excel)
@@ -3581,6 +3665,8 @@
       }
       if (!Array.isArray(state.inventory.accessoriesCatalog) || !state.inventory.accessoriesCatalog.length) {
         state.inventory.accessoriesCatalog = JSON.parse(JSON.stringify(DEFAULT_ACCESSORIES_CATALOG));
+      } else {
+        state.inventory.accessoriesCatalog = state.inventory.accessoriesCatalog.map(normalizeAccessoryItem);
       }
       if (!state.inventory.batteryMultiplier) state.inventory.batteryMultiplier = 4;
     }
@@ -6036,7 +6122,8 @@
     // ==================== TILLBEHÖRS- & RESERVDELSKATALOG LOGIK ====================
     let selectedAccessories = {};
     let accModalTab = 'select';
-    let accEditDrafts = {};
+    let accEditingIdx = null;
+    let accEditingDraft = null;
     const ACC_ROLE_OPTIONS = ['Tillbehör', 'Huvudartikel', 'Emballage', 'Förbrukning', 'Dokumentation'];
 
     function escapeAccHtml(val) {
@@ -6048,10 +6135,55 @@
         .replace(/'/g, '&#39;');
     }
 
+    function getAllAccessoryCategoryTags() {
+      ensureInventoryStruct();
+      const set = new Set(STANDARD_ACCESSORY_CATEGORIES);
+      (state.inventory.accessoriesCatalog || DEFAULT_ACCESSORIES_CATALOG).forEach(item => {
+        getItemCategories(item).forEach(tag => {
+          if (tag) set.add(tag);
+        });
+      });
+      if (accEditingDraft && Array.isArray(accEditingDraft.kategorier)) {
+        accEditingDraft.kategorier.forEach(tag => {
+          if (tag) set.add(tag);
+        });
+      }
+      const list = Array.from(set).filter(t => t !== 'Gemensam').sort((a, b) => a.localeCompare(b, 'sv'));
+      if (set.has('Gemensam')) list.push('Gemensam');
+      return list;
+    }
+
+    function renderRoleBadgeHtml(typ) {
+      const t = String(typ || 'Tillbehör').trim();
+      const isHuvud = t.toLowerCase() === 'huvudartikel';
+      const cls = isHuvud
+        ? 'bg-purple-950/40 text-purple-300 border border-purple-800/40'
+        : t === 'Tillbehör'
+        ? 'bg-sky-950/40 text-sky-300 border border-sky-800/40'
+        : t === 'Förbrukning'
+        ? 'bg-amber-950/40 text-amber-300 border border-amber-800/40'
+        : t === 'Emballage'
+        ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/40'
+        : 'bg-slate-800/60 text-slate-300 border border-slate-700/50';
+      return `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${cls}">${escapeAccHtml(t)}</span>`;
+    }
+
+    function renderCategoryTagsHtml(tags) {
+      const list = Array.isArray(tags) && tags.length ? tags : ['Gemensam'];
+      return `<div class="flex flex-wrap gap-1">${list.map(tag => {
+        const isCommon = tag.toLowerCase() === 'gemensam';
+        const cls = isCommon
+          ? 'bg-slate-700/60 text-slate-300 border-slate-600/60'
+          : 'bg-sky-500/10 text-sky-300 border-sky-500/30';
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-medium ${cls}">${escapeAccHtml(tag)}</span>`;
+      }).join('')}</div>`;
+    }
+
     function openSparePartsModal(initialTab = 'select') {
       ensureInventoryStruct();
       selectedAccessories = {};
-      accEditDrafts = {};
+      accEditingIdx = null;
+      accEditingDraft = null;
       populateAccessoriesCategories();
       const modal = document.getElementById('inv-spares-catalog-modal');
       if (!modal) return;
@@ -6062,12 +6194,16 @@
     function closeSparePartsModal() {
       const modal = document.getElementById('inv-spares-catalog-modal');
       if (modal) modal.classList.add('hidden');
-      accEditDrafts = {};
+      accEditingIdx = null;
+      accEditingDraft = null;
       updateCatalogEditFooter();
     }
 
     function switchAccessoriesModalTab(tab) {
       accModalTab = tab === 'edit' ? 'edit' : 'select';
+      accEditingIdx = null;
+      accEditingDraft = null;
+
       const selectView = document.getElementById('acc-view-select');
       const editView = document.getElementById('acc-view-edit');
       const selectFooter = document.getElementById('acc-footer-select');
@@ -6086,7 +6222,7 @@
         editFooter?.classList.remove('hidden');
         if (selectBtn) selectBtn.className = inactiveCls;
         if (editBtn) editBtn.className = activeCls;
-        if (hintEl) hintEl.textContent = 'Redigera fälten direkt i tabellen och spara enskild rad eller alla ändringar nedan.';
+        if (hintEl) hintEl.textContent = 'Klicka på en rad för att redigera artikeln (en rad åt gången).';
         renderAccessoriesEditTable();
       } else {
         editView?.classList.add('hidden');
@@ -6111,14 +6247,9 @@
 
     function populateAccessoriesCategories() {
       const select = document.getElementById('acc-category-filter');
-      const datalist = document.getElementById('acc-edit-category-datalist');
       ensureInventoryStruct();
       const prevVal = select ? select.value : 'all';
-      const catSet = new Set();
-      (state.inventory.accessoriesCatalog || DEFAULT_ACCESSORIES_CATALOG).forEach(item => {
-        if (item.kategori && item.kategori.trim()) catSet.add(item.kategori.trim());
-      });
-      const sorted = Array.from(catSet).sort((a, b) => a.localeCompare(b, 'sv'));
+      const sorted = getAllAccessoryCategoryTags();
       if (select) {
         let html = '<option value="all">Alla kategorier</option>';
         sorted.forEach(c => {
@@ -6129,125 +6260,148 @@
           select.value = prevVal;
         }
       }
-      if (datalist) {
-        datalist.innerHTML = sorted.map(c => `<option value="${escapeAccHtml(c)}"></option>`).join('');
-      }
-    }
-
-    function getCatalogItemWithDraft(idx) {
-      const catalog = state.inventory.accessoriesCatalog || [];
-      const orig = catalog[idx];
-      if (!orig) return null;
-      const draft = accEditDrafts[idx];
-      return {
-        artnr: draft && draft.artnr !== undefined ? draft.artnr : (orig.artnr || ''),
-        name: draft && draft.name !== undefined ? draft.name : (orig.name || ''),
-        liggplats: draft && draft.liggplats !== undefined ? draft.liggplats : (orig.liggplats || ''),
-        kategori: draft && draft.kategori !== undefined ? draft.kategori : (orig.kategori || ''),
-        typ: draft && draft.typ !== undefined ? draft.typ : (orig.typ || 'Tillbehör')
-      };
-    }
-
-    function isCatalogRowDirty(idx) {
-      const catalog = state.inventory.accessoriesCatalog || [];
-      const orig = catalog[idx];
-      const draft = accEditDrafts[idx];
-      if (!orig || !draft) return false;
-      return (
-        String(draft.artnr ?? orig.artnr ?? '').trim() !== String(orig.artnr || '').trim() ||
-        String(draft.name ?? orig.name ?? '').trim() !== String(orig.name || '').trim() ||
-        String(draft.liggplats ?? orig.liggplats ?? '').trim() !== String(orig.liggplats || '').trim() ||
-        String(draft.kategori ?? orig.kategori ?? '').trim() !== String(orig.kategori || '').trim() ||
-        String(draft.typ ?? orig.typ ?? 'Tillbehör').trim() !== String(orig.typ || 'Tillbehör').trim()
-      );
-    }
-
-    function getDirtyCatalogIndices() {
-      return Object.keys(accEditDrafts)
-        .map(k => Number(k))
-        .filter(idx => Number.isInteger(idx) && isCatalogRowDirty(idx));
     }
 
     function updateCatalogEditFooter() {
-      const dirtyIndices = getDirtyCatalogIndices();
-      const count = dirtyIndices.length;
       const badge = document.getElementById('acc-edit-unsaved-badge');
       const statusEl = document.getElementById('acc-edit-status');
-      const saveAllBtn = document.getElementById('acc-save-all-btn');
-      const discardBtn = document.getElementById('acc-discard-all-btn');
+      const isEditing = accEditingIdx !== null && accEditingDraft !== null;
 
       if (badge) {
-        if (count > 0) {
-          badge.textContent = String(count);
+        if (isEditing) {
+          badge.textContent = '1';
           badge.classList.remove('hidden');
         } else {
           badge.classList.add('hidden');
         }
       }
       if (statusEl) {
-        if (count > 0) {
-          statusEl.innerHTML = `<i class="fa-solid fa-pen text-amber-400"></i><span class="text-amber-500 dark:text-amber-300 font-bold">${count} ${count === 1 ? 'osparad ändring' : 'osparade ändringar'}</span>`;
+        if (isEditing) {
+          statusEl.innerHTML = `<i class="fa-solid fa-pen text-sky-400"></i><span class="text-sky-300 font-semibold">Redigerar artikel ${escapeAccHtml(accEditingDraft.artnr || '')} • Tryck Enter för att spara eller Esc för att avbryta</span>`;
         } else {
-          statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-500"></i><span>Alla ändringar sparade</span>`;
-        }
-      }
-      if (discardBtn) {
-        discardBtn.disabled = count === 0;
-      }
-      if (saveAllBtn) {
-        saveAllBtn.disabled = count === 0;
-        if (count > 0) {
-          saveAllBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md transition flex items-center gap-1.5 cursor-pointer';
-          saveAllBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>Spara alla ändringar (${count})</span>`;
-        } else {
-          saveAllBtn.className = 'px-5 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-700 text-slate-500 text-xs font-extrabold cursor-not-allowed opacity-50 flex items-center gap-1.5 transition';
-          saveAllBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>Spara alla ändringar</span>`;
+          statusEl.innerHTML = `<i class="fa-solid fa-hand-pointer text-sky-400"></i><span>Klicka på en rad för att redigera • Enter sparar • Esc avbryter</span>`;
         }
       }
     }
 
-    function updateCatalogDraftField(idx, field, value) {
+    function startEditingCatalogRow(idx) {
+      ensureInventoryStruct();
       const catalog = state.inventory.accessoriesCatalog || [];
-      const orig = catalog[idx];
-      if (!orig) return;
-      if (!accEditDrafts[idx]) {
-        accEditDrafts[idx] = {
-          artnr: orig.artnr || '',
-          name: orig.name || '',
-          liggplats: orig.liggplats || '',
-          kategori: orig.kategori || '',
-          typ: orig.typ || 'Tillbehör'
-        };
+      const item = catalog[idx];
+      if (!item) return;
+      accEditingIdx = idx;
+      accEditingDraft = {
+        artnr: item.artnr || '',
+        name: item.name || '',
+        liggplats: item.liggplats === '–' ? '' : (item.liggplats || ''),
+        typ: item.typ || 'Tillbehör',
+        kategorier: [...getItemCategories(item)]
+      };
+      renderAccessoriesEditTable();
+      setTimeout(() => {
+        const nameInput = document.getElementById('acc-active-edit-name');
+        if (nameInput) nameInput.focus();
+      }, 30);
+    }
+
+    function cancelEditingCatalogRow() {
+      accEditingIdx = null;
+      accEditingDraft = null;
+      renderAccessoriesEditTable();
+    }
+
+    function updateActiveEditField(field, value) {
+      if (!accEditingDraft) return;
+      accEditingDraft[field] = value;
+      if (field === 'artnr') updateCatalogEditFooter();
+    }
+
+    function toggleActiveEditCategory(tag) {
+      if (!accEditingDraft) return;
+      const list = Array.isArray(accEditingDraft.kategorier) ? accEditingDraft.kategorier : [];
+      const idx = list.findIndex(t => t.toLowerCase() === tag.toLowerCase());
+      if (idx >= 0) {
+        list.splice(idx, 1);
+      } else {
+        list.push(tag);
       }
-      accEditDrafts[idx][field] = value;
-      const dirty = isCatalogRowDirty(idx);
-      if (!dirty) {
-        delete accEditDrafts[idx];
+      accEditingDraft.kategorier = list;
+      renderAccessoriesEditTable();
+    }
+
+    function addCustomCategoryTagToActiveEdit() {
+      if (!accEditingDraft) return;
+      const input = document.getElementById('acc-active-new-tag-input');
+      const raw = String(input?.value || '').trim();
+      if (!raw) return;
+      const normalized = normalizeAccessoryCategories(raw);
+      const list = Array.isArray(accEditingDraft.kategorier) ? accEditingDraft.kategorier : [];
+      normalized.forEach(tag => {
+        if (!list.some(t => t.toLowerCase() === tag.toLowerCase())) {
+          list.push(tag);
+        }
+      });
+      accEditingDraft.kategorier = list;
+      renderAccessoriesEditTable();
+    }
+
+    function handleActiveEditKeydown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        saveActiveCatalogRow();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelEditingCatalogRow();
+      }
+    }
+
+    async function saveActiveCatalogRow() {
+      if (accEditingIdx === null || !accEditingDraft) return;
+      ensureInventoryStruct();
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const orig = catalog[accEditingIdx];
+      if (!orig) return;
+
+      const artnr = String(accEditingDraft.artnr || '').trim();
+      const name = String(accEditingDraft.name || '').trim();
+      const liggplats = String(accEditingDraft.liggplats || '').trim() || '–';
+      const typ = String(accEditingDraft.typ || '').trim() || 'Tillbehör';
+      const kategorier = normalizeAccessoryCategories(accEditingDraft.kategorier);
+
+      if (!artnr || !name) {
+        showToast('Ange både artikelnr och benämning innan du sparar.');
+        return;
       }
 
-      const rowEl = document.getElementById(`acc-edit-row-${idx}`);
-      const saveBtn = document.getElementById(`acc-edit-save-${idx}`);
-      const undoBtn = document.getElementById(`acc-edit-undo-${idx}`);
-      if (rowEl) {
-        if (dirty) {
-          rowEl.classList.add('bg-sky-500/10');
-          rowEl.style.borderLeft = '3px solid #38bdf8';
-        } else {
-          rowEl.classList.remove('bg-sky-500/10');
-          const curTyp = (orig.typ || '').trim().toLowerCase();
-          rowEl.style.borderLeft = curTyp === 'huvudartikel' ? '3px solid #8b5cf6' : '';
-        }
+      const duplicateIdx = catalog.findIndex((x, i) => i !== accEditingIdx && codesMatch(x.artnr, artnr));
+      if (duplicateIdx !== -1) {
+        showToast(`Artikelnr ${artnr} finns redan på en annan rad i katalogen.`);
+        return;
       }
-      if (saveBtn) {
-        saveBtn.disabled = !dirty;
-        saveBtn.className = dirty
-          ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm transition cursor-pointer'
-          : 'px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs inline-flex items-center gap-1 opacity-50 cursor-not-allowed transition';
+
+      const oldArtnr = orig.artnr;
+      catalog[accEditingIdx] = {
+        artnr,
+        name,
+        liggplats,
+        typ,
+        kategorier,
+        kategori: kategorier.join(', ')
+      };
+
+      if (oldArtnr && oldArtnr !== artnr && selectedAccessories[oldArtnr]) {
+        selectedAccessories[artnr] = selectedAccessories[oldArtnr];
+        delete selectedAccessories[oldArtnr];
       }
-      if (undoBtn) {
-        undoBtn.classList.toggle('hidden', !dirty);
-      }
-      updateCatalogEditFooter();
+
+      accEditingIdx = null;
+      accEditingDraft = null;
+      state.inventory.accessoriesCatalog = catalog;
+      populateAccessoriesCategories();
+      await syncInventoryToSupabase();
+      await saveState();
+      renderAccessoriesEditTable();
+      showToast(`Sparade ${artnr} (${name})!`);
     }
 
     function renderAccessoriesEditTable() {
@@ -6260,12 +6414,13 @@
       const typ = document.getElementById('acc-type-filter')?.value || 'all';
 
       const rowsWithIdx = catalog
-        .map((orig, idx) => ({ idx, orig, item: getCatalogItemWithDraft(idx) }))
-        .filter(({ orig, item }) => {
-          if (cat !== 'all' && (orig.kategori || '') !== cat && (item.kategori || '') !== cat) return false;
-          if (typ !== 'all' && (orig.typ || '') !== typ && (item.typ || '') !== typ) return false;
+        .map((item, idx) => ({ idx, item, tags: getItemCategories(item) }))
+        .filter(({ idx, item, tags }) => {
+          if (idx === accEditingIdx) return true;
+          if (cat !== 'all' && !tags.includes(cat)) return false;
+          if (typ !== 'all' && (item.typ || '') !== typ) return false;
           if (q) {
-            const hay = `${item.artnr} ${item.name} ${item.kategori} ${item.typ} ${item.liggplats} ${orig.artnr} ${orig.name}`.toLowerCase();
+            const hay = `${item.artnr} ${item.name} ${tags.join(' ')} ${item.typ} ${item.liggplats}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -6286,47 +6441,113 @@
         return;
       }
 
-      tbody.innerHTML = rowsWithIdx.map(({ idx, orig, item }) => {
-        const dirty = isCatalogRowDirty(idx);
-        const isHuvud = (item.typ || '').trim().toLowerCase() === 'huvudartikel';
-        const borderStyle = dirty
-          ? 'border-left: 3px solid #38bdf8;'
-          : (isHuvud ? 'border-left: 3px solid #8b5cf6;' : '');
-        const rowBg = dirty ? 'bg-sky-500/10' : '';
-        const safeOrigArtnr = String(orig.artnr || '').replace(/'/g, "\\'");
-        const roleOptions = ACC_ROLE_OPTIONS.includes(item.typ)
-          ? ACC_ROLE_OPTIONS
-          : [item.typ, ...ACC_ROLE_OPTIONS];
+      const allTags = getAllAccessoryCategoryTags();
 
+      tbody.innerHTML = rowsWithIdx.map(({ idx, item, tags }) => {
+        const isEditing = idx === accEditingIdx && accEditingDraft !== null;
+        const isHuvud = (item.typ || '').trim().toLowerCase() === 'huvudartikel';
+        const safeArtnr = String(item.artnr || '').replace(/'/g, "\\'");
+
+        if (isEditing) {
+          const d = accEditingDraft;
+          const roleOptions = ACC_ROLE_OPTIONS.includes(d.typ)
+            ? ACC_ROLE_OPTIONS
+            : [d.typ, ...ACC_ROLE_OPTIONS];
+          const selectedTags = Array.isArray(d.kategorier) ? d.kategorier : [];
+
+          return `
+            <tr id="acc-edit-row-${idx}" class="bg-sky-500/10 border-b-2 border-sky-500/40" style="border-left: 4px solid #38bdf8;">
+              <td colspan="6" class="p-4 space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Artikelnr</label>
+                    <input type="text" value="${escapeAccHtml(d.artnr)}" oninput="updateActiveEditField('artnr', this.value)" onkeydown="handleActiveEditKeydown(event)" placeholder="Artnr" class="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-600 text-sm font-semibold tabular-nums text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                  </div>
+                  <div class="sm:col-span-5">
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Benämning</label>
+                    <input id="acc-active-edit-name" type="text" value="${escapeAccHtml(d.name)}" oninput="updateActiveEditField('name', this.value)" onkeydown="handleActiveEditKeydown(event)" placeholder="Benämning" class="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-600 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Liggplats</label>
+                    <input type="text" value="${escapeAccHtml(d.liggplats)}" oninput="updateActiveEditField('liggplats', this.value)" onkeydown="handleActiveEditKeydown(event)" placeholder="T.ex. Hylla 4-5" class="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-600 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                  </div>
+                  <div class="sm:col-span-3">
+                    <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Roll / Typ</label>
+                    <select onchange="updateActiveEditField('typ', this.value)" class="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-600 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+                      ${roleOptions.map(r => `<option value="${escapeAccHtml(r)}" ${r === d.typ ? 'selected' : ''}>${escapeAccHtml(r)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="space-y-2 pt-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Passar till (${selectedTags.length} valda):
+                    </label>
+                    <div class="inline-flex items-center gap-1.5">
+                      <input id="acc-active-new-tag-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomCategoryTagToActiveEdit();}else if(event.key==='Escape'){event.preventDefault();cancelEditingCatalogRow();}" placeholder="Ny enhet / tagg..." class="h-8 w-40 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                      <button type="button" onclick="addCustomCategoryTagToActiveEdit()" class="h-8 px-2.5 rounded-lg bg-slate-700 hover:bg-sky-600 text-slate-100 text-xs font-semibold transition">
+                        + Lägg till
+                      </button>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${allTags.map(tag => {
+                      const isSelected = selectedTags.some(t => t.toLowerCase() === tag.toLowerCase());
+                      const safeTag = tag.replace(/'/g, "\\'");
+                      const chipCls = isSelected
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                        : 'bg-slate-900/90 text-slate-400 border-slate-700 hover:border-slate-500 hover:text-slate-200';
+                      return `
+                        <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition select-none ${chipCls}">
+                          <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleActiveEditCategory('${safeTag}')" class="accent-emerald-500 rounded cursor-pointer" />
+                          <span>${escapeAccHtml(tag)}</span>
+                        </label>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-700/70">
+                  <span class="text-xs text-slate-400">Tryck <strong class="text-slate-200">Enter</strong> för att spara eller <strong class="text-slate-200">Esc</strong> för att avbryta.</span>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="cancelEditingCatalogRow()" class="h-9 px-3.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-100 text-xs font-semibold transition">
+                      Avbryt (Esc)
+                    </button>
+                    <button type="button" onclick="saveActiveCatalogRow()" class="h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition">
+                      <i class="fa-solid fa-check"></i>
+                      <span>Spara (Enter)</span>
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+
+        const borderStyle = isHuvud ? 'border-left: 3px solid #8b5cf6;' : '';
         return `
-          <tr id="acc-edit-row-${idx}" class="hover:bg-slate-50 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition ${rowBg}" style="${borderStyle}">
-            <td class="py-2 px-3">
-              <input type="text" value="${escapeAccHtml(item.artnr)}" oninput="updateCatalogDraftField(${idx}, 'artnr', this.value)" placeholder="Artnr" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <tr id="acc-edit-row-${idx}" onclick="startEditingCatalogRow(${idx})" class="hover:bg-slate-50 dark:hover:bg-slate-800/60 border-b border-slate-100 dark:border-slate-800 transition cursor-pointer group" style="${borderStyle}">
+            <td class="py-3 px-3 font-bold tabular-nums text-slate-900 dark:text-slate-100 whitespace-nowrap">${escapeAccHtml(item.artnr)}</td>
+            <td class="py-3 px-3 text-slate-900 dark:text-white font-medium leading-snug">
+              <div class="flex items-start gap-1.5">
+                ${isHuvud ? '<i class="fa-solid fa-star text-purple-400 text-[10px] mt-1 shrink-0" title="Huvudartikel"></i>' : ''}
+                <span>${escapeAccHtml(item.name)}</span>
+              </div>
             </td>
-            <td class="py-2 px-3">
-              <input type="text" value="${escapeAccHtml(item.name)}" oninput="updateCatalogDraftField(${idx}, 'name', this.value)" placeholder="Benämning" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <td class="py-3 px-3 whitespace-nowrap">
+              ${item.liggplats && item.liggplats !== '–' && item.liggplats !== '-'
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 text-[11px] font-medium"><i class="fa-solid fa-location-dot text-[10px] opacity-75"></i>${escapeAccHtml(item.liggplats)}</span>`
+                : '<span class="text-slate-500">–</span>'}
             </td>
-            <td class="py-2 px-3">
-              <input type="text" value="${escapeAccHtml(item.liggplats === '–' ? '' : item.liggplats)}" oninput="updateCatalogDraftField(${idx}, 'liggplats', this.value)" placeholder="T.ex. Hylla 4-5" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            </td>
-            <td class="py-2 px-3">
-              <input type="text" list="acc-edit-category-datalist" value="${escapeAccHtml(item.kategori)}" oninput="updateCatalogDraftField(${idx}, 'kategori', this.value)" placeholder="T.ex. Omron M7" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500" />
-            </td>
-            <td class="py-2 px-3">
-              <select onchange="updateCatalogDraftField(${idx}, 'typ', this.value)" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
-                ${roleOptions.map(r => `<option value="${escapeAccHtml(r)}" ${r === item.typ ? 'selected' : ''}>${escapeAccHtml(r)}</option>`).join('')}
-              </select>
-            </td>
-            <td class="py-2 px-3 text-right whitespace-nowrap">
-              <div class="inline-flex items-center justify-end gap-1.5">
-                <button id="acc-edit-save-${idx}" type="button" ${dirty ? '' : 'disabled'} onclick="saveSingleCatalogRow(${idx})" class="${dirty ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm transition cursor-pointer' : 'px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs inline-flex items-center gap-1 opacity-50 cursor-not-allowed transition'}" title="Spara rad">
-                  <i class="fa-solid fa-check text-[10px]"></i>
-                  <span>Spara</span>
+            <td class="py-3 px-3">${renderCategoryTagsHtml(tags)}</td>
+            <td class="py-3 px-3 whitespace-nowrap">${renderRoleBadgeHtml(item.typ)}</td>
+            <td class="py-3 px-3 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+              <div class="inline-flex items-center justify-end gap-1">
+                <button type="button" onclick="startEditingCatalogRow(${idx})" class="w-8 h-8 rounded-lg text-slate-400 group-hover:text-sky-400 hover:bg-sky-500/15 inline-flex items-center justify-center transition" title="Redigera artikel">
+                  <i class="fa-solid fa-pen text-xs"></i>
                 </button>
-                <button id="acc-edit-undo-${idx}" type="button" onclick="discardCatalogRowDraft(${idx})" class="${dirty ? '' : 'hidden'} w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-500 dark:text-slate-300 inline-flex items-center justify-center transition" title="Ångra ändring på denna rad">
-                  <i class="fa-solid fa-rotate-left text-[11px]"></i>
-                </button>
-                <button type="button" onclick="deleteCatalogArticle('${safeOrigArtnr}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 inline-flex items-center justify-center transition" title="Ta bort artikel ur katalogen">
+                <button type="button" onclick="deleteCatalogArticle('${safeArtnr}')" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 inline-flex items-center justify-center transition" title="Ta bort artikel ur katalogen">
                   <i class="fa-solid fa-trash text-xs"></i>
                 </button>
               </div>
@@ -6338,106 +6559,15 @@
       updateCatalogEditFooter();
     }
 
-    function discardCatalogRowDraft(idx) {
-      delete accEditDrafts[idx];
-      renderAccessoriesEditTable();
-    }
-
-    function discardAllCatalogDrafts() {
-      accEditDrafts = {};
-      renderAccessoriesEditTable();
-      showToast('Osparade ändringar har ångrats.');
-    }
-
-    async function saveSingleCatalogRow(idx) {
-      ensureInventoryStruct();
-      const catalog = state.inventory.accessoriesCatalog || [];
-      const orig = catalog[idx];
-      if (!orig || !isCatalogRowDirty(idx)) return;
-
-      const draft = getCatalogItemWithDraft(idx);
-      const artnr = String(draft.artnr || '').trim();
-      const name = String(draft.name || '').trim();
-      const liggplats = String(draft.liggplats || '').trim() || '–';
-      const kategori = String(draft.kategori || '').trim() || 'Övrigt';
-      const typ = String(draft.typ || '').trim() || 'Tillbehör';
-
-      if (!artnr || !name) {
-        showToast('Ange både artikelnr och benämning innan du sparar.');
-        return;
-      }
-
-      const duplicateIdx = catalog.findIndex((x, i) => i !== idx && codesMatch(x.artnr, artnr));
-      if (duplicateIdx !== -1) {
-        showToast(`Artikelnr ${artnr} finns redan på en annan rad i katalogen.`);
-        return;
-      }
-
-      const oldArtnr = orig.artnr;
-      catalog[idx] = { artnr, name, liggplats, kategori, typ };
-      if (oldArtnr && oldArtnr !== artnr && selectedAccessories[oldArtnr]) {
-        selectedAccessories[artnr] = selectedAccessories[oldArtnr];
-        delete selectedAccessories[oldArtnr];
-      }
-
-      delete accEditDrafts[idx];
-      state.inventory.accessoriesCatalog = catalog;
-      populateAccessoriesCategories();
-      await syncInventoryToSupabase();
-      await saveState();
-      renderAccessoriesEditTable();
-      showToast(`Sparade ändringar för ${artnr} (${name})!`);
-    }
-
-    async function saveAllCatalogEdits() {
-      ensureInventoryStruct();
-      const catalog = state.inventory.accessoriesCatalog || [];
-      const dirtyIndices = getDirtyCatalogIndices();
-      if (!dirtyIndices.length) return;
-
-      // Validera alla ändrade rader innan något skrivs
-      const nextArtnrMap = new Map();
-      for (let i = 0; i < catalog.length; i++) {
-        const row = dirtyIndices.includes(i) ? getCatalogItemWithDraft(i) : catalog[i];
-        const artnr = String(row.artnr || '').trim();
-        const name = String(row.name || '').trim();
-        if (dirtyIndices.includes(i) && (!artnr || !name)) {
-          showToast('Alla redigerade rader måste ha både artikelnr och benämning.');
-          return;
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && accModalTab === 'edit' && accEditingIdx !== null) {
+        const modal = document.getElementById('inv-spares-catalog-modal');
+        if (modal && !modal.classList.contains('hidden')) {
+          e.preventDefault();
+          cancelEditingCatalogRow();
         }
-        const normKey = normalizeCode(artnr);
-        if (normKey && nextArtnrMap.has(normKey)) {
-          showToast(`Dubblett av artikelnr "${artnr}" hittades – rätta innan du sparar.`);
-          return;
-        }
-        if (normKey) nextArtnrMap.set(normKey, i);
       }
-
-      dirtyIndices.forEach(idx => {
-        const orig = catalog[idx];
-        const draft = getCatalogItemWithDraft(idx);
-        const artnr = String(draft.artnr || '').trim();
-        const name = String(draft.name || '').trim();
-        const liggplats = String(draft.liggplats || '').trim() || '–';
-        const kategori = String(draft.kategori || '').trim() || 'Övrigt';
-        const typ = String(draft.typ || '').trim() || 'Tillbehör';
-
-        const oldArtnr = orig.artnr;
-        catalog[idx] = { artnr, name, liggplats, kategori, typ };
-        if (oldArtnr && oldArtnr !== artnr && selectedAccessories[oldArtnr]) {
-          selectedAccessories[artnr] = selectedAccessories[oldArtnr];
-          delete selectedAccessories[oldArtnr];
-        }
-      });
-
-      accEditDrafts = {};
-      state.inventory.accessoriesCatalog = catalog;
-      populateAccessoriesCategories();
-      await syncInventoryToSupabase();
-      await saveState();
-      renderAccessoriesEditTable();
-      showToast(`Sparade ${dirtyIndices.length} ${dirtyIndices.length === 1 ? 'artikel' : 'artiklar'} i katalogen!`);
-    }
+    });
 
     function toggleAccessoryCheck(artnr, forceChecked) {
       if (!selectedAccessories[artnr]) {
@@ -6511,12 +6641,13 @@
       const typ = document.getElementById('acc-type-filter')?.value || 'all';
 
       return catalog.filter(item => {
-        if (cat !== 'all' && (item.kategori || '') !== cat) return false;
+        const tags = getItemCategories(item);
+        if (cat !== 'all' && !tags.includes(cat)) return false;
         if (typ !== 'all' && (item.typ || '') !== typ) return false;
         if (q) {
           const match = (item.artnr || '').toLowerCase().includes(q) ||
                         (item.name || '').toLowerCase().includes(q) ||
-                        (item.kategori || '').toLowerCase().includes(q) ||
+                        tags.join(' ').toLowerCase().includes(q) ||
                         (item.typ || '').toLowerCase().includes(q) ||
                         (item.liggplats || '').toLowerCase().includes(q);
           if (!match) return false;
@@ -6569,14 +6700,8 @@
                 </span>` : ''}
             </td>
             <td class="py-2.5 px-3">
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                isHuvud ? 'bg-purple-950/40 text-purple-300 border border-purple-800/40' :
-                item.typ === 'Tillbehör' ? 'bg-sky-950/40 text-sky-300 border border-sky-800/40' :
-                item.typ === 'Förbrukning' ? 'bg-amber-950/40 text-amber-300 border border-amber-800/40' :
-                item.typ === 'Emballage' ? 'bg-emerald-950/40 text-emerald-300 border border-emerald-800/40' :
-                'bg-slate-800/60 text-slate-300 border border-slate-700/50'
-              }">${item.typ || 'Tillbehör'}</span>
-              <div class="text-[11px] text-slate-400 mt-0.5">${item.kategori || ''}</div>
+              ${renderRoleBadgeHtml(item.typ)}
+              <div class="mt-1">${renderCategoryTagsHtml(getItemCategories(item))}</div>
             </td>
             <td class="py-2.5 px-3">
               <div class="flex items-center justify-center gap-1">
@@ -6716,14 +6841,16 @@
         if (!artnr && !name) continue;
         if (cleanHeaderKey(artnr).includes('artikelnr') || cleanHeaderKey(name).includes('benamning')) continue;
 
-        const cat = (catCol !== -1 ? cleanCellText(row[catCol]) : '') || currentGroup || 'Övrigt';
+        const catRaw = (catCol !== -1 ? cleanCellText(row[catCol]) : '') || currentGroup || 'Gemensam';
+        const kategorier = normalizeAccessoryCategories(catRaw);
         const typ = (typCol !== -1 ? cleanCellText(row[typCol]) : '') || 'Tillbehör';
         const loc = (locCol !== -1 ? cleanCellText(row[locCol]) : '') || '–';
 
         results.push({
           artnr,
           name,
-          kategori: cat,
+          kategorier,
+          kategori: kategorier.join(', '),
           typ,
           liggplats: loc
         });
@@ -6789,7 +6916,7 @@
           item.artnr || '',
           item.name || item.benamning || '',
           item.liggplats || '',
-          item.kategori || '',
+          getItemCategories(item).join(', '),
           item.typ || item.roll || 'Tillbehör',
           qty
         ];
@@ -7326,11 +7453,10 @@
       document.getElementById('new-cat-kategori').value = '';
       document.getElementById('new-cat-typ').value = 'Tillbehör';
       ensureInventoryStruct();
-      const catalog = state.inventory.accessoriesCatalog || DEFAULT_ACCESSORIES_CATALOG;
-      const cats = Array.from(new Set(catalog.map(x => (x.kategori || '').trim()).filter(Boolean)));
+      const cats = getAllAccessoryCategoryTags();
       const dl = document.getElementById('new-cat-kategori-list');
       if (dl) {
-        dl.innerHTML = cats.map(c => `<option value="${c}"></option>`).join('');
+        dl.innerHTML = cats.map(c => `<option value="${escapeAccHtml(c)}"></option>`).join('');
       }
       document.getElementById('add-catalog-article-modal').classList.remove('hidden');
     }
@@ -7345,7 +7471,7 @@
       const artnr = document.getElementById('new-cat-artnr').value.trim();
       const name = document.getElementById('new-cat-name').value.trim();
       const liggplats = document.getElementById('new-cat-liggplats').value.trim() || '–';
-      const kategori = document.getElementById('new-cat-kategori').value.trim() || 'Övrigt';
+      const kategorier = normalizeAccessoryCategories(document.getElementById('new-cat-kategori').value.trim() || 'Gemensam');
       const typ = document.getElementById('new-cat-typ').value.trim() || 'Tillbehör';
 
       if (!artnr || !name) {
@@ -7355,7 +7481,7 @@
 
       let catalog = state.inventory.accessoriesCatalog || [];
       const existingIdx = catalog.findIndex(x => codesMatch(x.artnr, artnr));
-      const newArticle = { artnr, name, liggplats, kategori, typ };
+      const newArticle = { artnr, name, liggplats, kategorier, kategori: kategorier.join(', '), typ };
 
       if (existingIdx > -1) {
         catalog[existingIdx] = newArticle;
@@ -7366,7 +7492,8 @@
       }
 
       state.inventory.accessoriesCatalog = catalog;
-      accEditDrafts = {};
+      accEditingIdx = null;
+      accEditingDraft = null;
       closeAddCatalogArticleModal();
       populateAccessoriesCategories();
       await syncInventoryToSupabase();
@@ -7384,7 +7511,8 @@
       openConfirmModal('Vill du ta bort artikeln?', `Är du säker på att du vill ta bort ${fullLabel} från katalogen? Den kommer inte längre att visas i tillbehörslistan.`, async () => {
         state.inventory.accessoriesCatalog = catalog.filter(x => !codesMatch(x.artnr, artnr));
         delete selectedAccessories[artnr];
-        accEditDrafts = {};
+        accEditingIdx = null;
+        accEditingDraft = null;
         populateAccessoriesCategories();
         await syncInventoryToSupabase();
         await saveState();
