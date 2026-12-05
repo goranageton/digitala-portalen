@@ -1864,19 +1864,35 @@
         </div>
       </div>
 
+      <!-- Flikväxlare: Välj artiklar / Redigera katalog -->
+      <div class="px-5 py-2.5 bg-slate-100/80 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-200/80 dark:bg-slate-900 border border-slate-300/70 dark:border-slate-700/80">
+          <button id="acc-tab-btn-select" type="button" onclick="switchAccessoriesModalTab('select')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition bg-brand-600 text-white shadow-sm">
+            <i class="fa-solid fa-list-check text-[11px]"></i>
+            <span>Välj artiklar</span>
+          </button>
+          <button id="acc-tab-btn-edit" type="button" onclick="switchAccessoriesModalTab('edit')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+            <i class="fa-solid fa-pen-to-square text-[11px]"></i>
+            <span>Redigera katalog</span>
+            <span id="acc-edit-unsaved-badge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950 tabular-nums">0</span>
+          </button>
+        </div>
+        <span id="acc-tab-hint" class="text-xs text-slate-500 dark:text-slate-400">Pricka för artiklar eller byt till Redigera katalog för att ändra uppgifter.</span>
+      </div>
+
       <!-- Sök & Filter rad -->
       <div class="p-4 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-3">
         <div class="sm:col-span-6 relative">
           <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-          <input id="acc-search-input" type="text" oninput="renderAccessoriesCatalog()" placeholder="Sök artikelnr, benämning, liggplats..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <input id="acc-search-input" type="text" oninput="renderActiveAccessoriesTab()" placeholder="Sök artikelnr, benämning, liggplats..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500" />
         </div>
         <div class="sm:col-span-3">
-          <select id="acc-category-filter" onchange="renderAccessoriesCatalog()" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <select id="acc-category-filter" onchange="renderActiveAccessoriesTab()" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="all">Alla kategorier</option>
           </select>
         </div>
         <div class="sm:col-span-3">
-          <select id="acc-type-filter" onchange="renderAccessoriesCatalog()" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <select id="acc-type-filter" onchange="renderActiveAccessoriesTab()" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="all">Alla roller / typer</option>
             <option value="Tillbehör">Tillbehör</option>
             <option value="Emballage">Emballage</option>
@@ -1887,8 +1903,8 @@
         </div>
       </div>
 
-      <!-- Scrollbar Tabell med tillbehör -->
-      <div class="flex-1 overflow-y-auto custom-scrollbar">
+      <!-- Flik 1: Välj artiklar -->
+      <div id="acc-view-select" class="flex-1 overflow-y-auto custom-scrollbar">
         <table class="w-full text-left border-collapse text-xs">
           <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-extrabold uppercase text-[11px] border-b border-slate-200 dark:border-slate-700">
             <tr>
@@ -1906,8 +1922,26 @@
         </table>
       </div>
 
-      <!-- Sticky Footer Bar -->
-      <div class="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+      <!-- Flik 2: Redigera katalog -->
+      <div id="acc-view-edit" class="hidden flex-1 overflow-y-auto custom-scrollbar">
+        <datalist id="acc-edit-category-datalist"></datalist>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-extrabold uppercase text-[11px] border-b border-slate-200 dark:border-slate-700">
+            <tr>
+              <th class="py-2.5 px-3 w-32">Artikelnr</th>
+              <th class="py-2.5 px-3 min-w-[240px]">Benämning</th>
+              <th class="py-2.5 px-3 w-36">Liggplats</th>
+              <th class="py-2.5 px-3 w-44">Kategori</th>
+              <th class="py-2.5 px-3 w-40">Roll / Typ</th>
+              <th class="py-2.5 px-3 w-36 text-right">Åtgärd</th>
+            </tr>
+          </thead>
+          <tbody id="acc-edit-tbody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+        </table>
+      </div>
+
+      <!-- Sticky Footer Bar (Välj artiklar) -->
+      <div id="acc-footer-select" class="p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
           <i class="fa-solid fa-circle-check text-emerald-500"></i>
           <span id="acc-selected-count">0 tillbehör markerade</span>
@@ -1918,6 +1952,26 @@
           </button>
           <button id="acc-add-selected-btn" type="button" disabled onclick="addSelectedAccessories()" class="px-5 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-700 text-slate-500 text-xs font-extrabold cursor-not-allowed opacity-50 flex items-center transition">
             <i class="fa-solid fa-plus mr-1"></i>Lägg till markerade (0 st)
+          </button>
+        </div>
+      </div>
+
+      <!-- Sticky Footer Bar (Redigera katalog) -->
+      <div id="acc-footer-edit" class="hidden p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+        <div id="acc-edit-status" class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <i class="fa-solid fa-circle-check text-emerald-500"></i>
+          <span>Alla ändringar sparade</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="acc-discard-all-btn" type="button" onclick="discardAllCatalogDrafts()" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 text-xs font-bold transition">
+            Ångra ändringar
+          </button>
+          <button type="button" onclick="closeSparePartsModal()" class="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-xs font-bold transition">
+            Stäng
+          </button>
+          <button id="acc-save-all-btn" type="button" disabled onclick="saveAllCatalogEdits()" class="px-5 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-700 text-slate-500 text-xs font-extrabold cursor-not-allowed opacity-50 flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>Spara alla ändringar</span>
           </button>
         </div>
       </div>
@@ -5981,36 +6035,408 @@
 
     // ==================== TILLBEHÖRS- & RESERVDELSKATALOG LOGIK ====================
     let selectedAccessories = {};
+    let accModalTab = 'select';
+    let accEditDrafts = {};
+    const ACC_ROLE_OPTIONS = ['Tillbehör', 'Huvudartikel', 'Emballage', 'Förbrukning', 'Dokumentation'];
 
-    function openSparePartsModal() {
+    function escapeAccHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function openSparePartsModal(initialTab = 'select') {
       ensureInventoryStruct();
       selectedAccessories = {};
+      accEditDrafts = {};
       populateAccessoriesCategories();
       const modal = document.getElementById('inv-spares-catalog-modal');
       if (!modal) return;
       modal.classList.remove('hidden');
-      renderAccessoriesCatalog();
+      switchAccessoriesModalTab(initialTab);
     }
 
     function closeSparePartsModal() {
       const modal = document.getElementById('inv-spares-catalog-modal');
       if (modal) modal.classList.add('hidden');
+      accEditDrafts = {};
+      updateCatalogEditFooter();
+    }
+
+    function switchAccessoriesModalTab(tab) {
+      accModalTab = tab === 'edit' ? 'edit' : 'select';
+      const selectView = document.getElementById('acc-view-select');
+      const editView = document.getElementById('acc-view-edit');
+      const selectFooter = document.getElementById('acc-footer-select');
+      const editFooter = document.getElementById('acc-footer-edit');
+      const selectBtn = document.getElementById('acc-tab-btn-select');
+      const editBtn = document.getElementById('acc-tab-btn-edit');
+      const hintEl = document.getElementById('acc-tab-hint');
+
+      const activeCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition bg-brand-600 text-white shadow-sm';
+      const inactiveCls = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+
+      if (accModalTab === 'edit') {
+        selectView?.classList.add('hidden');
+        editView?.classList.remove('hidden');
+        selectFooter?.classList.add('hidden');
+        editFooter?.classList.remove('hidden');
+        if (selectBtn) selectBtn.className = inactiveCls;
+        if (editBtn) editBtn.className = activeCls;
+        if (hintEl) hintEl.textContent = 'Redigera fälten direkt i tabellen och spara enskild rad eller alla ändringar nedan.';
+        renderAccessoriesEditTable();
+      } else {
+        editView?.classList.add('hidden');
+        selectView?.classList.remove('hidden');
+        editFooter?.classList.add('hidden');
+        selectFooter?.classList.remove('hidden');
+        if (selectBtn) selectBtn.className = activeCls;
+        if (editBtn) editBtn.className = inactiveCls;
+        if (hintEl) hintEl.textContent = 'Pricka för artiklar eller byt till Redigera katalog för att ändra uppgifter.';
+        renderAccessoriesCatalog();
+      }
+      updateCatalogEditFooter();
+    }
+
+    function renderActiveAccessoriesTab() {
+      if (accModalTab === 'edit') {
+        renderAccessoriesEditTable();
+      } else {
+        renderAccessoriesCatalog();
+      }
     }
 
     function populateAccessoriesCategories() {
       const select = document.getElementById('acc-category-filter');
-      if (!select) return;
+      const datalist = document.getElementById('acc-edit-category-datalist');
       ensureInventoryStruct();
+      const prevVal = select ? select.value : 'all';
       const catSet = new Set();
       (state.inventory.accessoriesCatalog || DEFAULT_ACCESSORIES_CATALOG).forEach(item => {
         if (item.kategori && item.kategori.trim()) catSet.add(item.kategori.trim());
       });
       const sorted = Array.from(catSet).sort((a, b) => a.localeCompare(b, 'sv'));
-      let html = '<option value="all">Alla kategorier</option>';
-      sorted.forEach(c => {
-        html += `<option value="${c.replace(/"/g, '&quot;')}">${c}</option>`;
+      if (select) {
+        let html = '<option value="all">Alla kategorier</option>';
+        sorted.forEach(c => {
+          html += `<option value="${escapeAccHtml(c)}">${escapeAccHtml(c)}</option>`;
+        });
+        select.innerHTML = html;
+        if (prevVal && (prevVal === 'all' || sorted.includes(prevVal))) {
+          select.value = prevVal;
+        }
+      }
+      if (datalist) {
+        datalist.innerHTML = sorted.map(c => `<option value="${escapeAccHtml(c)}"></option>`).join('');
+      }
+    }
+
+    function getCatalogItemWithDraft(idx) {
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const orig = catalog[idx];
+      if (!orig) return null;
+      const draft = accEditDrafts[idx];
+      return {
+        artnr: draft && draft.artnr !== undefined ? draft.artnr : (orig.artnr || ''),
+        name: draft && draft.name !== undefined ? draft.name : (orig.name || ''),
+        liggplats: draft && draft.liggplats !== undefined ? draft.liggplats : (orig.liggplats || ''),
+        kategori: draft && draft.kategori !== undefined ? draft.kategori : (orig.kategori || ''),
+        typ: draft && draft.typ !== undefined ? draft.typ : (orig.typ || 'Tillbehör')
+      };
+    }
+
+    function isCatalogRowDirty(idx) {
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const orig = catalog[idx];
+      const draft = accEditDrafts[idx];
+      if (!orig || !draft) return false;
+      return (
+        String(draft.artnr ?? orig.artnr ?? '').trim() !== String(orig.artnr || '').trim() ||
+        String(draft.name ?? orig.name ?? '').trim() !== String(orig.name || '').trim() ||
+        String(draft.liggplats ?? orig.liggplats ?? '').trim() !== String(orig.liggplats || '').trim() ||
+        String(draft.kategori ?? orig.kategori ?? '').trim() !== String(orig.kategori || '').trim() ||
+        String(draft.typ ?? orig.typ ?? 'Tillbehör').trim() !== String(orig.typ || 'Tillbehör').trim()
+      );
+    }
+
+    function getDirtyCatalogIndices() {
+      return Object.keys(accEditDrafts)
+        .map(k => Number(k))
+        .filter(idx => Number.isInteger(idx) && isCatalogRowDirty(idx));
+    }
+
+    function updateCatalogEditFooter() {
+      const dirtyIndices = getDirtyCatalogIndices();
+      const count = dirtyIndices.length;
+      const badge = document.getElementById('acc-edit-unsaved-badge');
+      const statusEl = document.getElementById('acc-edit-status');
+      const saveAllBtn = document.getElementById('acc-save-all-btn');
+      const discardBtn = document.getElementById('acc-discard-all-btn');
+
+      if (badge) {
+        if (count > 0) {
+          badge.textContent = String(count);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      if (statusEl) {
+        if (count > 0) {
+          statusEl.innerHTML = `<i class="fa-solid fa-pen text-amber-400"></i><span class="text-amber-500 dark:text-amber-300 font-bold">${count} ${count === 1 ? 'osparad ändring' : 'osparade ändringar'}</span>`;
+        } else {
+          statusEl.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-500"></i><span>Alla ändringar sparade</span>`;
+        }
+      }
+      if (discardBtn) {
+        discardBtn.disabled = count === 0;
+      }
+      if (saveAllBtn) {
+        saveAllBtn.disabled = count === 0;
+        if (count > 0) {
+          saveAllBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md transition flex items-center gap-1.5 cursor-pointer';
+          saveAllBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>Spara alla ändringar (${count})</span>`;
+        } else {
+          saveAllBtn.className = 'px-5 py-2.5 rounded-xl bg-slate-300 dark:bg-slate-700 text-slate-500 text-xs font-extrabold cursor-not-allowed opacity-50 flex items-center gap-1.5 transition';
+          saveAllBtn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i><span>Spara alla ändringar</span>`;
+        }
+      }
+    }
+
+    function updateCatalogDraftField(idx, field, value) {
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const orig = catalog[idx];
+      if (!orig) return;
+      if (!accEditDrafts[idx]) {
+        accEditDrafts[idx] = {
+          artnr: orig.artnr || '',
+          name: orig.name || '',
+          liggplats: orig.liggplats || '',
+          kategori: orig.kategori || '',
+          typ: orig.typ || 'Tillbehör'
+        };
+      }
+      accEditDrafts[idx][field] = value;
+      const dirty = isCatalogRowDirty(idx);
+      if (!dirty) {
+        delete accEditDrafts[idx];
+      }
+
+      const rowEl = document.getElementById(`acc-edit-row-${idx}`);
+      const saveBtn = document.getElementById(`acc-edit-save-${idx}`);
+      const undoBtn = document.getElementById(`acc-edit-undo-${idx}`);
+      if (rowEl) {
+        if (dirty) {
+          rowEl.classList.add('bg-sky-500/10');
+          rowEl.style.borderLeft = '3px solid #38bdf8';
+        } else {
+          rowEl.classList.remove('bg-sky-500/10');
+          const curTyp = (orig.typ || '').trim().toLowerCase();
+          rowEl.style.borderLeft = curTyp === 'huvudartikel' ? '3px solid #8b5cf6' : '';
+        }
+      }
+      if (saveBtn) {
+        saveBtn.disabled = !dirty;
+        saveBtn.className = dirty
+          ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs inline-flex items-center gap-1 opacity-50 cursor-not-allowed transition';
+      }
+      if (undoBtn) {
+        undoBtn.classList.toggle('hidden', !dirty);
+      }
+      updateCatalogEditFooter();
+    }
+
+    function renderAccessoriesEditTable() {
+      const tbody = document.getElementById('acc-edit-tbody');
+      if (!tbody) return;
+      ensureInventoryStruct();
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const q = (document.getElementById('acc-search-input')?.value || '').toLowerCase().trim();
+      const cat = document.getElementById('acc-category-filter')?.value || 'all';
+      const typ = document.getElementById('acc-type-filter')?.value || 'all';
+
+      const rowsWithIdx = catalog
+        .map((orig, idx) => ({ idx, orig, item: getCatalogItemWithDraft(idx) }))
+        .filter(({ orig, item }) => {
+          if (cat !== 'all' && (orig.kategori || '') !== cat && (item.kategori || '') !== cat) return false;
+          if (typ !== 'all' && (orig.typ || '') !== typ && (item.typ || '') !== typ) return false;
+          if (q) {
+            const hay = `${item.artnr} ${item.name} ${item.kategori} ${item.typ} ${item.liggplats} ${orig.artnr} ${orig.name}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+      const countDisplay = document.getElementById('acc-catalog-count');
+      if (countDisplay) countDisplay.textContent = `${rowsWithIdx.length} artiklar`;
+
+      if (!rowsWithIdx.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-10 text-center text-slate-400 font-semibold">
+              Inga artiklar matchar din sökning eller filter.
+            </td>
+          </tr>
+        `;
+        updateCatalogEditFooter();
+        return;
+      }
+
+      tbody.innerHTML = rowsWithIdx.map(({ idx, orig, item }) => {
+        const dirty = isCatalogRowDirty(idx);
+        const isHuvud = (item.typ || '').trim().toLowerCase() === 'huvudartikel';
+        const borderStyle = dirty
+          ? 'border-left: 3px solid #38bdf8;'
+          : (isHuvud ? 'border-left: 3px solid #8b5cf6;' : '');
+        const rowBg = dirty ? 'bg-sky-500/10' : '';
+        const safeOrigArtnr = String(orig.artnr || '').replace(/'/g, "\\'");
+        const roleOptions = ACC_ROLE_OPTIONS.includes(item.typ)
+          ? ACC_ROLE_OPTIONS
+          : [item.typ, ...ACC_ROLE_OPTIONS];
+
+        return `
+          <tr id="acc-edit-row-${idx}" class="hover:bg-slate-50 dark:hover:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 transition ${rowBg}" style="${borderStyle}">
+            <td class="py-2 px-3">
+              <input type="text" value="${escapeAccHtml(item.artnr)}" oninput="updateCatalogDraftField(${idx}, 'artnr', this.value)" placeholder="Artnr" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" value="${escapeAccHtml(item.name)}" oninput="updateCatalogDraftField(${idx}, 'name', this.value)" placeholder="Benämning" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" value="${escapeAccHtml(item.liggplats === '–' ? '' : item.liggplats)}" oninput="updateCatalogDraftField(${idx}, 'liggplats', this.value)" placeholder="T.ex. Hylla 4-5" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </td>
+            <td class="py-2 px-3">
+              <input type="text" list="acc-edit-category-datalist" value="${escapeAccHtml(item.kategori)}" oninput="updateCatalogDraftField(${idx}, 'kategori', this.value)" placeholder="T.ex. Omron M7" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            </td>
+            <td class="py-2 px-3">
+              <select onchange="updateCatalogDraftField(${idx}, 'typ', this.value)" class="w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+                ${roleOptions.map(r => `<option value="${escapeAccHtml(r)}" ${r === item.typ ? 'selected' : ''}>${escapeAccHtml(r)}</option>`).join('')}
+              </select>
+            </td>
+            <td class="py-2 px-3 text-right whitespace-nowrap">
+              <div class="inline-flex items-center justify-end gap-1.5">
+                <button id="acc-edit-save-${idx}" type="button" ${dirty ? '' : 'disabled'} onclick="saveSingleCatalogRow(${idx})" class="${dirty ? 'px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center gap-1 shadow-sm transition cursor-pointer' : 'px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-400 font-bold text-xs inline-flex items-center gap-1 opacity-50 cursor-not-allowed transition'}" title="Spara rad">
+                  <i class="fa-solid fa-check text-[10px]"></i>
+                  <span>Spara</span>
+                </button>
+                <button id="acc-edit-undo-${idx}" type="button" onclick="discardCatalogRowDraft(${idx})" class="${dirty ? '' : 'hidden'} w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-500 dark:text-slate-300 inline-flex items-center justify-center transition" title="Ångra ändring på denna rad">
+                  <i class="fa-solid fa-rotate-left text-[11px]"></i>
+                </button>
+                <button type="button" onclick="deleteCatalogArticle('${safeOrigArtnr}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 inline-flex items-center justify-center transition" title="Ta bort artikel ur katalogen">
+                  <i class="fa-solid fa-trash text-xs"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      updateCatalogEditFooter();
+    }
+
+    function discardCatalogRowDraft(idx) {
+      delete accEditDrafts[idx];
+      renderAccessoriesEditTable();
+    }
+
+    function discardAllCatalogDrafts() {
+      accEditDrafts = {};
+      renderAccessoriesEditTable();
+      showToast('Osparade ändringar har ångrats.');
+    }
+
+    async function saveSingleCatalogRow(idx) {
+      ensureInventoryStruct();
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const orig = catalog[idx];
+      if (!orig || !isCatalogRowDirty(idx)) return;
+
+      const draft = getCatalogItemWithDraft(idx);
+      const artnr = String(draft.artnr || '').trim();
+      const name = String(draft.name || '').trim();
+      const liggplats = String(draft.liggplats || '').trim() || '–';
+      const kategori = String(draft.kategori || '').trim() || 'Övrigt';
+      const typ = String(draft.typ || '').trim() || 'Tillbehör';
+
+      if (!artnr || !name) {
+        showToast('Ange både artikelnr och benämning innan du sparar.');
+        return;
+      }
+
+      const duplicateIdx = catalog.findIndex((x, i) => i !== idx && codesMatch(x.artnr, artnr));
+      if (duplicateIdx !== -1) {
+        showToast(`Artikelnr ${artnr} finns redan på en annan rad i katalogen.`);
+        return;
+      }
+
+      const oldArtnr = orig.artnr;
+      catalog[idx] = { artnr, name, liggplats, kategori, typ };
+      if (oldArtnr && oldArtnr !== artnr && selectedAccessories[oldArtnr]) {
+        selectedAccessories[artnr] = selectedAccessories[oldArtnr];
+        delete selectedAccessories[oldArtnr];
+      }
+
+      delete accEditDrafts[idx];
+      state.inventory.accessoriesCatalog = catalog;
+      populateAccessoriesCategories();
+      await syncInventoryToSupabase();
+      await saveState();
+      renderAccessoriesEditTable();
+      showToast(`Sparade ändringar för ${artnr} (${name})!`);
+    }
+
+    async function saveAllCatalogEdits() {
+      ensureInventoryStruct();
+      const catalog = state.inventory.accessoriesCatalog || [];
+      const dirtyIndices = getDirtyCatalogIndices();
+      if (!dirtyIndices.length) return;
+
+      // Validera alla ändrade rader innan något skrivs
+      const nextArtnrMap = new Map();
+      for (let i = 0; i < catalog.length; i++) {
+        const row = dirtyIndices.includes(i) ? getCatalogItemWithDraft(i) : catalog[i];
+        const artnr = String(row.artnr || '').trim();
+        const name = String(row.name || '').trim();
+        if (dirtyIndices.includes(i) && (!artnr || !name)) {
+          showToast('Alla redigerade rader måste ha både artikelnr och benämning.');
+          return;
+        }
+        const normKey = normalizeCode(artnr);
+        if (normKey && nextArtnrMap.has(normKey)) {
+          showToast(`Dubblett av artikelnr "${artnr}" hittades – rätta innan du sparar.`);
+          return;
+        }
+        if (normKey) nextArtnrMap.set(normKey, i);
+      }
+
+      dirtyIndices.forEach(idx => {
+        const orig = catalog[idx];
+        const draft = getCatalogItemWithDraft(idx);
+        const artnr = String(draft.artnr || '').trim();
+        const name = String(draft.name || '').trim();
+        const liggplats = String(draft.liggplats || '').trim() || '–';
+        const kategori = String(draft.kategori || '').trim() || 'Övrigt';
+        const typ = String(draft.typ || '').trim() || 'Tillbehör';
+
+        const oldArtnr = orig.artnr;
+        catalog[idx] = { artnr, name, liggplats, kategori, typ };
+        if (oldArtnr && oldArtnr !== artnr && selectedAccessories[oldArtnr]) {
+          selectedAccessories[artnr] = selectedAccessories[oldArtnr];
+          delete selectedAccessories[oldArtnr];
+        }
       });
-      select.innerHTML = html;
+
+      accEditDrafts = {};
+      state.inventory.accessoriesCatalog = catalog;
+      populateAccessoriesCategories();
+      await syncInventoryToSupabase();
+      await saveState();
+      renderAccessoriesEditTable();
+      showToast(`Sparade ${dirtyIndices.length} ${dirtyIndices.length === 1 ? 'artikel' : 'artiklar'} i katalogen!`);
     }
 
     function toggleAccessoryCheck(artnr, forceChecked) {
@@ -6940,11 +7366,12 @@
       }
 
       state.inventory.accessoriesCatalog = catalog;
+      accEditDrafts = {};
       closeAddCatalogArticleModal();
       populateAccessoriesCategories();
       await syncInventoryToSupabase();
       await saveState();
-      renderAccessoriesCatalog();
+      renderActiveAccessoriesTab();
     }
 
     async function deleteCatalogArticle(artnr) {
@@ -6957,10 +7384,11 @@
       openConfirmModal('Vill du ta bort artikeln?', `Är du säker på att du vill ta bort ${fullLabel} från katalogen? Den kommer inte längre att visas i tillbehörslistan.`, async () => {
         state.inventory.accessoriesCatalog = catalog.filter(x => !codesMatch(x.artnr, artnr));
         delete selectedAccessories[artnr];
+        accEditDrafts = {};
         populateAccessoriesCategories();
         await syncInventoryToSupabase();
         await saveState();
-        renderAccessoriesCatalog();
+        renderActiveAccessoriesTab();
         showToast(`Artikeln ${artName} har tagits bort.`);
       });
     }
