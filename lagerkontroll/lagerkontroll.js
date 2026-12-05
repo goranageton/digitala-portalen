@@ -451,7 +451,10 @@
     step2Search: '',
     activeFilter: 'ALL',
     tableSearch: '',
-    scanInputValue: ''
+    scanInputValue: '',
+    batchModalOpen: false,
+    batchInputText: '',
+    batchIncludeDiscrepancies: true
   };
 
   function formatCurrentTime() {
@@ -542,11 +545,27 @@
     state.scanHistory = [fb].concat(state.scanHistory.slice(0, 29));
   }
 
-  function handleScanCode(rawInput, manualMode) {
-    const code = String(rawInput || '').trim();
-    if (!code) return;
+  function parseBatchCodes(rawText) {
+    const tokens = String(rawText || '')
+      .split(/[\s,;\t\r\n]+/)
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+    const seen = new Set();
+    const unique = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const key = tokens[i].toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(tokens[i]);
+      }
+    }
+    return unique;
+  }
+
+  function processSingleScanCode(rawCode, manualMode, allowDiscrepancy, nowTime) {
+    const code = String(rawCode || '').trim();
+    if (!code) return { outcome: 'EMPTY', code: '' };
     const normCode = code.toLowerCase();
-    const nowTime = formatCurrentTime();
 
     const matchedInSelected = state.items.filter(function (item) {
       if (!state.selectedGroupKeys.has(item.groupKey)) return false;
@@ -569,31 +588,19 @@
         targetItem.scannedAt = nowTime;
         targetItem.scanCount = 1;
         targetItem.matchedBy = matchedByField;
-        playScanSound('SUCCESS', state.soundEnabled);
-        pushFeedback({
-          id: 'fb-' + Date.now(),
-          type: 'SUCCESS',
-          scannedCode: code,
-          title: 'Träff i urvalet – Markerad som scannad',
-          message: targetItem.benamning + ' (' + targetItem.artikel + ') bockades av via ' + matchedByField + '.',
-          timestamp: nowTime,
+        return {
+          outcome: 'SUCCESS',
+          code: code,
+          matchedByField: matchedByField,
           item: Object.assign({}, targetItem)
-        });
-      } else {
-        targetItem.scanCount += 1;
-        playScanSound('DUPLICATE', state.soundEnabled);
-        pushFeedback({
-          id: 'fb-' + Date.now(),
-          type: 'DUPLICATE',
-          scannedCode: code,
-          title: 'Dubblett – Individen är redan scannad',
-          message: 'Denna individ scannades redan kl. ' + (targetItem.scannedAt || nowTime) + ' (scannad ' + targetItem.scanCount + ' gånger totalt).',
-          timestamp: nowTime,
-          item: Object.assign({}, targetItem)
-        });
+        };
       }
-      render();
-      return;
+      targetItem.scanCount += 1;
+      return {
+        outcome: 'DUPLICATE',
+        code: code,
+        item: Object.assign({}, targetItem)
+      };
     }
 
     const matchedOutside = state.items.find(function (item) {
@@ -602,6 +609,14 @@
       const snMatch = item.serienummer !== '-' && item.serienummer.toLowerCase() === normCode;
       return indMatch || snMatch;
     });
+
+    if (!allowDiscrepancy) {
+      return {
+        outcome: 'SKIPPED',
+        code: code,
+        matchedOutside: matchedOutside || null
+      };
+    }
 
     if (matchedOutside) {
       const existing = state.discrepancies.find(function (d) { return d.scannedCode.toLowerCase() === normCode; });
@@ -619,18 +634,11 @@
           scanCount: 1
         });
       }
-      playScanSound('ERROR', state.soundEnabled);
-      pushFeedback({
-        id: 'fb-' + Date.now(),
-        type: 'ERROR_NOT_IN_SELECTION',
-        scannedCode: code,
-        title: 'Avvikelse – Ingår ej i valt urval',
-        message: 'Individen finns i Excel-filen (' + matchedOutside.benamning + ', ' + matchedOutside.artikel + ') men artikeln är inte vald i ditt urval.',
-        timestamp: nowTime,
-        item: matchedOutside
-      });
-      render();
-      return;
+      return {
+        outcome: 'ERROR_NOT_IN_SELECTION',
+        code: code,
+        matchedOutside: matchedOutside
+      };
     }
 
     const existingUnknown = state.discrepancies.find(function (d) { return d.scannedCode.toLowerCase() === normCode; });
@@ -648,16 +656,138 @@
         scanCount: 1
       });
     }
-    playScanSound('ERROR', state.soundEnabled);
+    return {
+      outcome: 'ERROR_NOT_IN_FILE',
+      code: code
+    };
+  }
+
+  function handleBatchScanCodes(codes, allowDiscrepancy) {
+    if (!codes || !codes.length) return;
+    if (codes.length === 1) {
+      handleScanCode(codes[0], false, allowDiscrepancy !== false);
+      return;
+    }
+
+    const nowTime = formatCurrentTime();
+    let successCount = 0;
+    let duplicateCount = 0;
+    let notInSelectionCount = 0;
+    let notInFileCount = 0;
+    let skippedCount = 0;
+
+    codes.forEach(function (code) {
+      const res = processSingleScanCode(code, false, allowDiscrepancy !== false, nowTime);
+      if (res.outcome === 'SUCCESS') successCount += 1;
+      else if (res.outcome === 'DUPLICATE') duplicateCount += 1;
+      else if (res.outcome === 'ERROR_NOT_IN_SELECTION') notInSelectionCount += 1;
+      else if (res.outcome === 'ERROR_NOT_IN_FILE') notInFileCount += 1;
+      else if (res.outcome === 'SKIPPED') skippedCount += 1;
+    });
+
+    const errorCount = notInSelectionCount + notInFileCount;
+    const parts = [];
+    if (successCount > 0) parts.push(successCount + ' scannade');
+    if (duplicateCount > 0) parts.push(duplicateCount + ' dubbletter');
+    if (notInSelectionCount > 0) parts.push(notInSelectionCount + ' ej i urval');
+    if (notInFileCount > 0) parts.push(notInFileCount + ' saknas i filen');
+    if (skippedCount > 0) parts.push(skippedCount + ' hoppades över');
+
+    const fbType =
+      successCount > 0 && errorCount === 0
+        ? 'SUCCESS'
+        : errorCount > 0 && successCount === 0 && duplicateCount === 0
+        ? 'ERROR_NOT_IN_FILE'
+        : 'DUPLICATE';
+
+    playScanSound(
+      fbType === 'SUCCESS' ? 'SUCCESS' : fbType === 'DUPLICATE' ? 'DUPLICATE' : 'ERROR',
+      state.soundEnabled
+    );
+
     pushFeedback({
       id: 'fb-' + Date.now(),
-      type: 'ERROR_NOT_IN_FILE',
-      scannedCode: code,
-      title: 'Saknas – Hittades ej i Excel-filen',
-      message: 'Koden "' + code + '" matchar varken något Individ-ID eller Serienummer i Excel-filen. Tillagd under Avvikelser.',
+      type: fbType,
+      isBatch: true,
+      scannedCode: codes.length + ' koder',
+      title: 'Massregistrering klar (' + codes.length + ' koder)',
+      message: parts.join(' • '),
       timestamp: nowTime,
       item: null
     });
+    render();
+  }
+
+  function handleScanCode(rawInput, manualMode, allowDiscrepancy) {
+    if (!manualMode) {
+      const parsed = parseBatchCodes(rawInput);
+      if (parsed.length > 1) {
+        handleBatchScanCodes(parsed, allowDiscrepancy !== false);
+        return;
+      }
+      rawInput = parsed[0] || '';
+    }
+    const code = String(rawInput || '').trim();
+    if (!code) return;
+    const nowTime = formatCurrentTime();
+    const res = processSingleScanCode(code, manualMode, allowDiscrepancy !== false, nowTime);
+
+    if (res.outcome === 'SUCCESS') {
+      playScanSound('SUCCESS', state.soundEnabled);
+      pushFeedback({
+        id: 'fb-' + Date.now(),
+        type: 'SUCCESS',
+        scannedCode: code,
+        title: 'Träff i urvalet – Markerad som scannad',
+        message: res.item.benamning + ' (' + res.item.artikel + ') bockades av via ' + res.matchedByField + '.',
+        timestamp: nowTime,
+        item: res.item
+      });
+    } else if (res.outcome === 'DUPLICATE') {
+      playScanSound('DUPLICATE', state.soundEnabled);
+      pushFeedback({
+        id: 'fb-' + Date.now(),
+        type: 'DUPLICATE',
+        scannedCode: code,
+        title: 'Dubblett – Individen är redan scannad',
+        message: 'Denna individ scannades redan kl. ' + (res.item.scannedAt || nowTime) + ' (scannad ' + res.item.scanCount + ' gånger totalt).',
+        timestamp: nowTime,
+        item: res.item
+      });
+    } else if (res.outcome === 'ERROR_NOT_IN_SELECTION') {
+      playScanSound('ERROR', state.soundEnabled);
+      pushFeedback({
+        id: 'fb-' + Date.now(),
+        type: 'ERROR_NOT_IN_SELECTION',
+        scannedCode: code,
+        title: 'Avvikelse – Ingår ej i valt urval',
+        message: 'Individen finns i Excel-filen (' + res.matchedOutside.benamning + ', ' + res.matchedOutside.artikel + ') men artikeln är inte vald i ditt urval.',
+        timestamp: nowTime,
+        item: res.matchedOutside
+      });
+    } else if (res.outcome === 'SKIPPED') {
+      playScanSound('DUPLICATE', state.soundEnabled);
+      pushFeedback({
+        id: 'fb-' + Date.now(),
+        type: 'DUPLICATE',
+        scannedCode: code,
+        title: 'Hoppades över – Ej i urvalet',
+        message: 'Koden "' + code + '" matchade ingen individ i ditt urval och lades inte till under Avvikelser.',
+        timestamp: nowTime,
+        item: null
+      });
+    } else if (res.outcome === 'ERROR_NOT_IN_FILE') {
+      playScanSound('ERROR', state.soundEnabled);
+      pushFeedback({
+        id: 'fb-' + Date.now(),
+        type: 'ERROR_NOT_IN_FILE',
+        scannedCode: code,
+        title: 'Saknas – Hittades ej i Excel-filen',
+        message: 'Koden "' + code + '" matchar varken något Individ-ID eller Serienummer i Excel-filen. Tillagd under Avvikelser.',
+        timestamp: nowTime,
+        item: null
+      });
+    }
     render();
   }
 
@@ -673,6 +803,8 @@
     checkCircle: '<svg class="lk-icon-svg" style="color:#34d399" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
     xCircle: '<svg class="lk-icon-svg" style="color:#f87171" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
     copy: '<svg class="lk-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    paste: '<svg class="lk-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>',
+    close: '<svg class="lk-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
     checkSm: '<svg class="lk-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
   };
 
@@ -898,8 +1030,8 @@
                 '<span style="font-size:1.125rem;font-weight:700">' + escapeHtml(fb.title) + '</span>' +
                 '<span>·</span>' +
                 '<span class="lk-copy-cell lk-mono" style="font-size:0.85rem;font-weight:700;padding:0.15rem 0.45rem;border-radius:0.375rem;background:rgba(0,0,0,0.35)">' +
-                  '<span>Kod: ' + escapeHtml(fb.scannedCode) + '</span>' +
-                  renderCopyButton(fb.scannedCode, 'Kopiera scannad kod') +
+                  '<span>' + (fb.isBatch ? escapeHtml(fb.scannedCode) : 'Kod: ' + escapeHtml(fb.scannedCode)) + '</span>' +
+                  (fb.isBatch ? '' : renderCopyButton(fb.scannedCode, 'Kopiera scannad kod')) +
                 '</span>' +
                 '<span>·</span>' +
                 '<span class="lk-mono" style="font-size:0.75rem;opacity:0.8">Kl. ' + escapeHtml(fb.timestamp) + '</span>' +
@@ -980,8 +1112,11 @@
               '</div>' +
               '<div class="lk-scanner-form-row">' +
                 '<div class="lk-scanner-input-wrap">' +
-                  '<input id="lk-barcode-scanner-input" type="text" autocomplete="off" class="lk-scanner-input" placeholder="Scanna eller skriv Individ eller Serienummer + Enter..." value="' + escapeHtml(state.scanInputValue) + '" />' +
+                  '<input id="lk-barcode-scanner-input" type="text" autocomplete="off" class="lk-scanner-input" placeholder="Scanna eller skriv Individ eller Serienummer (eller klistra in flera, tryck Enter)..." value="' + escapeHtml(state.scanInputValue) + '" />' +
                 '</div>' +
+                '<button id="lk-btn-batch-modal" type="button" class="lk-btn lk-btn-secondary" title="Klistra in en lista med flera individnr eller serienr">' +
+                  ICONS.paste + '<span>Klistra in flera</span>' +
+                '</button>' +
                 '<button type="submit" class="lk-btn lk-btn-primary lk-btn-lg">Registrera (Enter)</button>' +
               '</div>' +
             '</form>' +
@@ -1117,6 +1252,41 @@
         '</div>';
     }
 
+    const batchCodes = state.batchModalOpen ? parseBatchCodes(state.batchInputText) : [];
+    const batchModalHtml = state.batchModalOpen
+      ? '<div id="lk-batch-modal-backdrop" class="lk-modal-backdrop">' +
+          '<div class="lk-modal" role="dialog" aria-modal="true" aria-labelledby="lk-batch-modal-title">' +
+            '<div class="lk-modal-header">' +
+              '<div>' +
+                '<h3 id="lk-batch-modal-title" class="lk-modal-title">' +
+                  '<span style="color:var(--lk-accent);display:inline-flex">' + ICONS.paste + '</span>' +
+                  '<span>Klistra in flera individnr / serienr</span>' +
+                '</h3>' +
+                '<p class="lk-modal-subtitle">Klistra in en lista – en per rad, eller separerade med mellanslag, komma, semikolon eller tabb.</p>' +
+              '</div>' +
+              '<button id="lk-batch-close" type="button" class="lk-modal-close" title="Stäng" aria-label="Stäng">' + ICONS.close + '</button>' +
+            '</div>' +
+            '<textarea id="lk-batch-textarea" class="lk-modal-textarea" rows="10" placeholder="PP025355&#10;PP022653&#10;PP022450&#10;1875464">' + escapeHtml(state.batchInputText) + '</textarea>' +
+            '<div class="lk-modal-footer">' +
+              '<div>' +
+                '<div id="lk-batch-count" class="lk-modal-count">Hittade: ' + batchCodes.length + ' ' + (batchCodes.length === 1 ? 'kod' : 'koder') + '</div>' +
+                '<label class="lk-modal-checkbox">' +
+                  '<input id="lk-batch-include-disc" type="checkbox" ' + (state.batchIncludeDiscrepancies ? 'checked' : '') + ' />' +
+                  '<span>Lägg till okända koder under Avvikelser</span>' +
+                '</label>' +
+              '</div>' +
+              '<div class="lk-modal-actions">' +
+                '<button id="lk-batch-cancel" type="button" class="lk-btn lk-btn-secondary">Avbryt</button>' +
+                '<button id="lk-batch-submit-btn" type="button" class="lk-btn lk-btn-primary">' +
+                  ICONS.check +
+                  '<span>' + (batchCodes.length > 0 ? 'Registrera ' + batchCodes.length : 'Registrera alla') + '</span>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      : '';
+
     rootEl.innerHTML =
       '<div class="lk-shell">' +
         '<header class="lk-header">' +
@@ -1131,12 +1301,16 @@
           '</div>' +
         '</header>' +
         '<div class="lk-main">' + mainHtml + '</div>' +
-      '</div>';
+      '</div>' +
+      batchModalHtml;
 
     bindEvents();
 
     if (isViewVisible()) {
-      if (activeElId === 'lk-step2-search-input' || activeElId === 'lk-table-search-input') {
+      if (state.batchModalOpen) {
+        const batchTa = document.getElementById('lk-batch-textarea');
+        if (batchTa) batchTa.focus({ preventScroll: true });
+      } else if (activeElId === 'lk-step2-search-input' || activeElId === 'lk-table-search-input') {
         const el = document.getElementById(activeElId);
         if (el) {
           el.focus();
@@ -1287,13 +1461,81 @@
       };
       scannerInput.onblur = function () {
         setTimeout(function () {
-          if (!isViewVisible() || state.step !== 3) return;
+          if (!isViewVisible() || state.step !== 3 || state.batchModalOpen) return;
           const tableSearchEl = document.getElementById('lk-table-search-input');
           if (document.activeElement !== tableSearchEl) {
             const currentScanner = document.getElementById('lk-barcode-scanner-input');
             if (currentScanner) currentScanner.focus({ preventScroll: true });
           }
         }, 80);
+      };
+    }
+
+    const batchModalBtn = document.getElementById('lk-btn-batch-modal');
+    if (batchModalBtn) {
+      batchModalBtn.onclick = function () {
+        state.batchModalOpen = true;
+        render();
+      };
+    }
+
+    const closeBatchModal = function () {
+      state.batchModalOpen = false;
+      render();
+    };
+
+    const batchBackdrop = document.getElementById('lk-batch-modal-backdrop');
+    if (batchBackdrop) {
+      batchBackdrop.onclick = function (e) {
+        if (e.target === batchBackdrop) closeBatchModal();
+      };
+    }
+
+    const batchCloseBtn = document.getElementById('lk-batch-close');
+    if (batchCloseBtn) batchCloseBtn.onclick = closeBatchModal;
+
+    const batchCancelBtn = document.getElementById('lk-batch-cancel');
+    if (batchCancelBtn) batchCancelBtn.onclick = closeBatchModal;
+
+    const batchTextarea = document.getElementById('lk-batch-textarea');
+    if (batchTextarea) {
+      batchTextarea.oninput = function (e) {
+        state.batchInputText = e.target.value;
+        const codes = parseBatchCodes(state.batchInputText);
+        const countEl = document.getElementById('lk-batch-count');
+        const submitBtn = document.getElementById('lk-batch-submit-btn');
+        if (countEl) {
+          countEl.textContent = 'Hittade: ' + codes.length + ' ' + (codes.length === 1 ? 'kod' : 'koder');
+        }
+        if (submitBtn) {
+          submitBtn.innerHTML = ICONS.check + '<span>' + (codes.length > 0 ? 'Registrera ' + codes.length : 'Registrera alla') + '</span>';
+        }
+      };
+    }
+
+    const batchIncludeCb = document.getElementById('lk-batch-include-disc');
+    if (batchIncludeCb) {
+      batchIncludeCb.onchange = function (e) {
+        state.batchIncludeDiscrepancies = Boolean(e.target.checked);
+      };
+    }
+
+    const batchSubmitBtn = document.getElementById('lk-batch-submit-btn');
+    if (batchSubmitBtn) {
+      batchSubmitBtn.onclick = function () {
+        const codes = parseBatchCodes(state.batchInputText);
+        if (!codes.length) {
+          if (typeof window.showToast === 'function') {
+            window.showToast('Klistra in minst ett individnummer eller serienummer först.');
+          }
+          const ta = document.getElementById('lk-batch-textarea');
+          if (ta) ta.focus();
+          return;
+        }
+        const allowDisc = state.batchIncludeDiscrepancies;
+        state.batchInputText = '';
+        state.batchModalOpen = false;
+        handleBatchScanCodes(codes, allowDisc);
       };
     }
 
@@ -1378,6 +1620,13 @@
   // Global keydown listener — ONLY active when Lagerkontroll tab is visible and in Step 3
   window.addEventListener('keydown', function (e) {
     if (!isViewVisible() || state.step !== 3) return;
+    if (state.batchModalOpen) {
+      if (e.key === 'Escape') {
+        state.batchModalOpen = false;
+        render();
+      }
+      return;
+    }
     const scannerEl = document.getElementById('lk-barcode-scanner-input');
     const searchEl = document.getElementById('lk-table-search-input');
     if (!scannerEl) return;

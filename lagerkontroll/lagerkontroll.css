@@ -702,3 +702,133 @@
   background-color: rgba(16, 185, 129, 0.2);
   color: var(--lk-emerald);
 }
+
+/* Batch Paste Modal */
+#view-lagerkontroll .lk-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(2, 6, 23, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+#view-lagerkontroll .lk-modal {
+  background-color: #1e293b;
+  border: 1px solid var(--lk-border-strong);
+  border-radius: 1.5rem;
+  max-width: 36rem;
+  width: 100%;
+  padding: 1.5rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: var(--lk-text-main);
+}
+
+#view-lagerkontroll .lk-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+#view-lagerkontroll .lk-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--lk-text-main);
+}
+
+#view-lagerkontroll .lk-modal-subtitle {
+  font-size: 13px;
+  color: var(--lk-text-muted);
+  margin-top: 0.25rem;
+}
+
+#view-lagerkontroll .lk-modal-close {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--lk-border-color);
+  background-color: rgba(15, 23, 42, 0.8);
+  color: var(--lk-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+#view-lagerkontroll .lk-modal-close:hover {
+  background-color: #e11d48;
+  border-color: #e11d48;
+  color: #ffffff;
+}
+
+#view-lagerkontroll .lk-modal-textarea {
+  width: 100%;
+  min-height: 13rem;
+  padding: 0.875rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--lk-border-strong);
+  background-color: var(--lk-bg-canvas);
+  color: var(--lk-text-main);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+}
+
+#view-lagerkontroll .lk-modal-textarea:focus {
+  border-color: var(--lk-accent);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+#view-lagerkontroll .lk-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+}
+
+#view-lagerkontroll .lk-modal-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lk-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+#view-lagerkontroll .lk-modal-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 13px;
+  color: var(--lk-text-secondary);
+  cursor: pointer;
+  margin-top: 0.35rem;
+}
+
+#view-lagerkontroll .lk-modal-checkbox input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--lk-accent);
+  cursor: pointer;
+}
+
+#view-lagerkontroll .lk-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
