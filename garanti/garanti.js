@@ -4,9 +4,21 @@
     filterStatus: 'all', // 'all' | 'waiting' | 'received' | 'replaced'
     filterArticle: 'ALL',
     searchQuery: '',
+    currentPage: 1,
     activeCaseId: null,
     feedback: null // { type: 'matched' | 'already' | 'extra', message: string }
   };
+
+  function setPage(p) {
+    uiState.currentPage = Math.max(1, Number(p) || 1);
+    render();
+  }
+
+  function setPageSize(val) {
+    if (window.portalPagination) window.portalPagination.setPageSize('garanti', val);
+    uiState.currentPage = 1;
+    render();
+  }
 
   function getStore() {
     if (typeof window.getPortalGarantiState === 'function') {
@@ -897,6 +909,23 @@
     }
 
     const filtered = getFilteredCases(cases);
+    const garantiPageSize = window.portalPagination ? window.portalPagination.getPageSize('garanti', 25) : 25;
+    const garantiPaged = window.portalPagination
+      ? window.portalPagination.paginate(filtered, uiState.currentPage, garantiPageSize)
+      : { slice: filtered, page: 1, totalPages: 1, start: 1, end: filtered.length, total: filtered.length };
+    uiState.currentPage = garantiPaged.page;
+    const garantiPagHtml = window.portalPagination
+      ? window.portalPagination.renderBarHtml({
+          total: garantiPaged.total,
+          page: garantiPaged.page,
+          totalPages: garantiPaged.totalPages,
+          start: garantiPaged.start,
+          end: garantiPaged.end,
+          pageSize: garantiPageSize,
+          onPage: 'window.portalGaranti.setPage',
+          onSize: 'window.portalGaranti.setPageSize'
+        })
+      : '';
 
     const statusTabs = [
       { id: 'all', label: `Alla (${total})` },
@@ -1032,10 +1061,11 @@
                 </tr>
               </thead>
               <tbody id="garanti-table-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">
-                ${renderTableRows(filtered, copiedValues)}
+                ${renderTableRows(garantiPaged.slice, copiedValues)}
               </tbody>
             </table>
           </div>
+          ${garantiPagHtml}
         </div>
       </div>
     `;
@@ -1073,6 +1103,8 @@
     setFilterStatus,
     setFilterArticle,
     setSearchQuery,
+    setPage,
+    setPageSize,
     dismissFeedback
   };
 

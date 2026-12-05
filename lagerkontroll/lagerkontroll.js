@@ -481,6 +481,7 @@
     step2Search: '',
     activeFilter: 'ALL',
     tableSearch: '',
+    currentPage: 1,
     scanInputValue: '',
     batchModalOpen: false,
     batchInputText: '',
@@ -1043,6 +1044,29 @@
           })
         : state.discrepancies;
 
+      const lkPageSize = window.portalPagination ? window.portalPagination.getPageSize('lagerkontroll', 25) : 25;
+      const activeList = state.activeFilter === 'DISCREPANCIES' ? filteredDiscrepancies : filteredItems;
+      const lkPaged = window.portalPagination
+        ? window.portalPagination.paginate(activeList, state.currentPage, lkPageSize)
+        : { slice: activeList, page: 1, totalPages: 1, start: 1, end: activeList.length, total: activeList.length };
+      state.currentPage = lkPaged.page;
+      const pagedDiscrepancies = state.activeFilter === 'DISCREPANCIES' ? lkPaged.slice : filteredDiscrepancies;
+      const pagedItems = state.activeFilter === 'DISCREPANCIES' ? filteredItems : lkPaged.slice;
+      const lkPagHtml = window.portalPagination
+        ? '<div style="padding:0.75rem 1.25rem;border-top:1px solid var(--lk-border-color);background:var(--lk-bg-card-alt)">' +
+            window.portalPagination.renderBarHtml({
+              total: lkPaged.total,
+              page: lkPaged.page,
+              totalPages: lkPaged.totalPages,
+              start: lkPaged.start,
+              end: lkPaged.end,
+              pageSize: lkPageSize,
+              onPage: 'window.portalLagerkontroll.setPage',
+              onSize: 'window.portalLagerkontroll.setPageSize'
+            }) +
+          '</div>'
+        : '';
+
       let feedbackHtml = '';
       if (state.latestFeedback) {
         const fb = state.latestFeedback;
@@ -1178,9 +1202,9 @@
                       '<th class="lk-text-right">Åtgärd</th>' +
                     '</tr></thead>' +
                     '<tbody>' +
-                      (filteredDiscrepancies.length === 0
+                      (pagedDiscrepancies.length === 0
                         ? '<tr><td colspan="5" style="text-align:center;padding:3rem;color:var(--lk-text-muted)">Inga avvikelser har registrerats under inventeringen.</td></tr>'
-                        : filteredDiscrepancies.map(function (disc) {
+                        : pagedDiscrepancies.map(function (disc) {
                             const discIndivid = disc.matchedOutItem ? disc.matchedOutItem.individ : disc.scannedCode;
                             const discSerial = disc.matchedOutItem ? disc.matchedOutItem.serienummer : disc.scannedCode;
                             return (
@@ -1219,13 +1243,13 @@
                       '<th class="lk-text-right">Åtgärd</th>' +
                     '</tr></thead>' +
                     '<tbody>' +
-                      (filteredItems.length === 0
+                      (pagedItems.length === 0
                         ? '<tr><td colspan="5" style="text-align:center;padding:3rem;color:var(--lk-text-muted)">' +
                             (state.activeFilter === 'REMAINING' && remainingCount === 0
                               ? 'Alla utvalda individer är nu scannade och klara!'
                               : 'Inga individer matchar det valda filtret.') +
                           '</td></tr>'
-                        : filteredItems.map(function (item) {
+                        : pagedItems.map(function (item) {
                             return (
                               '<tr class="' + (item.scanned ? 'row-scanned' : '') + '">' +
                                 '<td class="lk-mono" style="font-weight:700;white-space:nowrap">' +
@@ -1263,6 +1287,8 @@
                     '</tbody>' +
                   '</table>') +
             '</div>' +
+
+            lkPagHtml +
 
             '<div class="lk-table-footer">' +
               '<div class="lk-meta-row" style="margin-top:0">' +
@@ -1676,11 +1702,24 @@
     }
   }
 
+  function setPage(p) {
+    state.currentPage = Math.max(1, Number(p) || 1);
+    render();
+  }
+
+  function setPageSize(val) {
+    if (window.portalPagination) window.portalPagination.setPageSize('lagerkontroll', val);
+    state.currentPage = 1;
+    render();
+  }
+
   window.portalLagerkontroll = {
     render: render,
     onTabActivated: onTabActivated,
     parseExcelWorkbook: parseExcelWorkbook,
-    handleScanCode: handleScanCode
+    handleScanCode: handleScanCode,
+    setPage: setPage,
+    setPageSize: setPageSize
   };
 
   window.addEventListener('DOMContentLoaded', render);
