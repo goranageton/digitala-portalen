@@ -443,6 +443,580 @@
     }
   }
 
+  // ==================== RMA / LEVERANTÖRSLISTA (100% SÄKER PARMATCHNING) ====================
+  const supplierState = {
+    aoa: null, // sätts vid Excel-uppladdning, annars null (läser textarea)
+    lastParsed: null
+  };
+
+  const SUPPLIER_FILLER_WORDS = new Set([
+    'gammalt', 'gammal', 'gml', 'nytt', 'ny', 'old', 'new', 'ersatts', 'ersätts',
+    'ersatter', 'ersätter', 'ersattning', 'ersättning', 'replacement', 'utbyte',
+    'utbytes', 'av', 'med', 'by', 'with', 'till', 'to', 'från', 'fran', 'from',
+    'sn', 's/n', 'serienr', 'serienummer', 'serial', 'serialno', 'serialnumber',
+    'individ', 'individnr', 'rma', 'retur', 'return', 'order', 'datum', 'date',
+    'status', 'ok', 'klar', 'done', 'st', 'pcs'
+  ]);
+
+  function looksLikeSerialToken(token) {
+    const s = cleanCell(token);
+    if (!s || s.length < 3 || s.length > 40) return false;
+    if (SUPPLIER_FILLER_WORDS.has(s.toLowerCase())) return false;
+    if (!/\d/.test(s)) return false;
+    return /^[A-Za-z0-9][A-Za-z0-9._\-/]*$/.test(s);
+  }
+
+  function isLikelyDateOnly(token) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(token || '').trim());
+  }
+
+  function normalizeCode(val) {
+    return cleanCell(val).replace(/\s+/g, '').toUpperCase();
+  }
+
+  function isHeaderLikeRow(cells) {
+    const joined = cells.map(c => cleanHeader(c)).join(' ');
+    return (
+      (joined.includes('serien') || joined.includes('serial') || joined.includes('individ')) &&
+      (joined.includes('nytt') || joined.includes('new') || joined.includes('gammalt') || joined.includes('old') || joined.includes('ersatt') || joined.includes('utbyte'))
+    );
+  }
+
+  function parseTextToGrid(rawText) {
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map(l => l.trim())
+      .filter(Boolean);
+    if (!lines.length) return { isTabular: false, rows: [], lines: [] };
+
+    const tabLines = lines.filter(l => l.includes('\t')).length;
+    if (tabLines >= Math.max(1, Math.ceil(lines.length * 0.5))) {
+      return {
+        isTabular: true,
+        rows: lines.map(l => l.split('\t').map(c => cleanCell(c))),
+        lines
+      };
+    }
+
+    const semiLines = lines.filter(l => l.includes(';')).length;
+    if (semiLines >= Math.max(1, Math.ceil(lines.length * 0.5))) {
+      return {
+        isTabular: true,
+        rows: lines.map(l => l.split(';').map(c => cleanCell(c))),
+        lines
+      };
+    }
+
+    const commaLines = lines.filter(l => l.includes(',')).length;
+    if (commaLines >= Math.max(1, Math.ceil(lines.length * 0.5))) {
+      const rows = lines.map(l => l.split(',').map(c => cleanCell(c)));
+      const maxCols = Math.max(...rows.map(r => r.length));
+      if (maxCols >= 2) {
+        return { isTabular: true, rows, lines };
+      }
+    }
+
+    return { isTabular: false, rows: [], lines };
+  }
+
+  function parseSupplierReplacements(input, cases, options = {}) {
+    const allowOverwrite = Boolean(options.allowOverwrite);
+    const oldColOverride = Number.isInteger(options.oldCol) ? options.oldCol : null;
+    const newColOverride = Number.isInteger(options.newCol) ? options.newCol : null;
+
+    const byOldSerial = new Map();
+    const byOldIndivid = new Map();
+    const existingNewSerialOwner = new Map();
+
+    (cases || []).forEach(c => {
+      const ns = normalizeCode(c.oldSerial);
+      if (ns) {
+        if (!byOldSerial.has(ns)) byOldSerial.set(ns, []);
+        byOldSerial.get(ns).push(c);
+      }
+      const ni = normalizeCode(c.oldIndivid);
+      if (ni) {
+        if (!byOldIndivid.has(ni)) byOldIndivid.set(ni, []);
+        byOldIndivid.get(ni).push(c);
+      }
+      const nNew = normalizeCode(c.newSerial);
+      if (nNew) existingNewSerialOwner.set(nNew, c.id);
+    });
+
+    function lookupExisting(token) {
+      const key = normalizeCode(token);
+      if (!key) return [];
+      const bySer = byOldSerial.get(key) || [];
+      if (bySer.length) return bySer;
+      return byOldIndivid.get(key) || [];
+    }
+
+    let isTabular = false;
+    let gridRows = [];
+    let rawLines = [];
+
+    if (Array.isArray(input)) {
+      isTabular = true;
+      gridRows = input
+        .map(r => (Array.isArray(r) ? r.map(c => cleanCell(c)) : [cleanCell(r)]))
+        .filter(r => r.some(Boolean));
+    } else {
+      const parsed = parseTextToGrid(input);
+      isTabular = parsed.isTabular;
+      gridRows = parsed.rows;
+      rawLines = parsed.lines;
+    }
+
+    let colCount = 0;
+    let headers = [];
+    let detectedOldCol = null;
+    let detectedNewCol = null;
+    const rawEntries = [];
+
+    if (isTabular && gridRows.length) {
+      colCount = Math.max(...gridRows.map(r => r.length));
+      const hasHeader = isHeaderLikeRow(gridRows[0]);
+      headers = Array.from({ length: colCount }, (_, i) =>
+        hasHeader && gridRows[0][i] ? gridRows[0][i] : `Kolumn ${i + 1}`
+      );
+      const dataRows = hasHeader ? gridRows.slice(1) : gridRows;
+
+      if (colCount >= 3) {
+        const hitsPerCol = Array.from({ length: colCount }, () => 0);
+        const serialLikePerCol = Array.from({ length: colCount }, () => 0);
+        dataRows.forEach(row => {
+          for (let c = 0; c < colCount; c++) {
+            const val = row[c] || '';
+            if (lookupExisting(val).length > 0) hitsPerCol[c] += 1;
+            if (looksLikeSerialToken(val) && !isLikelyDateOnly(val)) serialLikePerCol[c] += 1;
+          }
+        });
+
+        let bestOld = 0;
+        for (let c = 1; c < colCount; c++) {
+          if (hitsPerCol[c] > hitsPerCol[bestOld]) bestOld = c;
+        }
+        detectedOldCol = oldColOverride !== null && oldColOverride < colCount ? oldColOverride : bestOld;
+
+        let bestNew = -1;
+        if (newColOverride !== null && newColOverride < colCount && newColOverride !== detectedOldCol) {
+          bestNew = newColOverride;
+        } else {
+          if (hasHeader) {
+            bestNew = headers.findIndex((h, idx) => {
+              if (idx === detectedOldCol) return false;
+              const nh = cleanHeader(h);
+              return nh.includes('nytt') || nh.includes('new') || nh.includes('ersatt') || nh.includes('replace') || nh.includes('utbyte');
+            });
+          }
+          if (bestNew === -1) {
+            let maxScore = -1;
+            for (let c = 0; c < colCount; c++) {
+              if (c === detectedOldCol) continue;
+              if (serialLikePerCol[c] > maxScore) {
+                maxScore = serialLikePerCol[c];
+                bestNew = c;
+              }
+            }
+          }
+        }
+        detectedNewCol = bestNew >= 0 ? bestNew : (detectedOldCol === 0 ? 1 : 0);
+
+        dataRows.forEach((row, rIdx) => {
+          const a = cleanCell(row[detectedOldCol] || '');
+          const b = cleanCell(row[detectedNewCol] || '');
+          if (!a && !b) return;
+          rawEntries.push({ lineNo: rIdx + 1, raw: `${a} → ${b}`, pair: [a, b], explicitCols: true });
+        });
+      } else if (colCount === 2) {
+        dataRows.forEach((row, rIdx) => {
+          const a = cleanCell(row[0] || '');
+          const b = cleanCell(row[1] || '');
+          if (!a && !b) return;
+          rawEntries.push({ lineNo: rIdx + 1, raw: `${a} → ${b}`, pair: [a, b], explicitCols: false });
+        });
+      } else {
+        dataRows.forEach((row, rIdx) => {
+          if (row[0]) rawEntries.push({ lineNo: rIdx + 1, raw: row[0], freeLine: row[0] });
+        });
+      }
+    } else {
+      rawLines.forEach((line, idx) => {
+        rawEntries.push({ lineNo: idx + 1, raw: line, freeLine: line });
+      });
+    }
+
+    const results = [];
+    const seenCaseIds = new Set();
+    const seenNewSerials = new Set();
+
+    rawEntries.forEach(entry => {
+      let oldToken = '';
+      let newToken = '';
+      let matchedCases = [];
+
+      if (entry.pair) {
+        const [a, b] = entry.pair;
+        const hitsA = lookupExisting(a);
+        const hitsB = lookupExisting(b);
+
+        if (hitsA.length > 0 && hitsB.length === 0) {
+          oldToken = a;
+          newToken = b;
+          matchedCases = hitsA;
+        } else if (hitsB.length > 0 && hitsA.length === 0) {
+          oldToken = b;
+          newToken = a;
+          matchedCases = hitsB;
+        } else if (hitsA.length > 0 && hitsB.length > 0) {
+          results.push({ status: 'ambiguous', raw: entry.raw, reason: 'Båda numren finns redan som gamla nummer i Garanti-listan.' });
+          return;
+        } else {
+          results.push({ status: 'not_found', raw: entry.raw, oldCode: a, newCode: b, reason: `Varken "${a}" eller "${b}" hittades i Garanti-listan.` });
+          return;
+        }
+      } else {
+        const cleanedLine = String(entry.freeLine || '')
+          .replace(/->|=>|→|⇒/g, ' ')
+          .replace(/[|;,()[\]{}]/g, ' ')
+          .replace(/\s+\/\s+/g, ' ')
+          .replace(/:\s+/g, ' ');
+        const tokens = cleanedLine
+          .split(/\s+/)
+          .map(t => t.replace(/^[:=\-]+|[:=\-]+$/g, '').trim())
+          .filter(Boolean);
+
+        const matchedOlds = [];
+        const otherSerials = [];
+        tokens.forEach(tok => {
+          const hits = lookupExisting(tok);
+          if (hits.length > 0) {
+            matchedOlds.push({ token: tok, hits });
+          } else if (looksLikeSerialToken(tok) && !isLikelyDateOnly(tok)) {
+            otherSerials.push(tok);
+          }
+        });
+
+        if (matchedOlds.length === 0) {
+          if (otherSerials.length === 0) return;
+          results.push({
+            status: 'not_found',
+            raw: entry.raw,
+            oldCode: otherSerials[0] || '',
+            newCode: otherSerials[1] || '',
+            reason: 'Inget nummer på raden matchade något gammalt serienr/individnr i Garanti-listan.'
+          });
+          return;
+        }
+
+        if (matchedOlds.length > 1) {
+          results.push({ status: 'ambiguous', raw: entry.raw, reason: 'Flera befintliga nummer på samma rad – oklart vilket som ska ersättas.' });
+          return;
+        }
+
+        if (otherSerials.length !== 1) {
+          results.push({
+            status: 'ambiguous',
+            raw: entry.raw,
+            oldCode: matchedOlds[0].token,
+            reason: otherSerials.length === 0
+              ? 'Saknar ett nytt ersättnings-serienummer på raden.'
+              : `Hittade ${otherSerials.length} möjliga nya serienummer på raden (${otherSerials.join(', ')}) – oklart vilket som är rätt.`
+          });
+          return;
+        }
+
+        oldToken = matchedOlds[0].token;
+        matchedCases = matchedOlds[0].hits;
+        newToken = otherSerials[0];
+      }
+
+      if (!newToken) {
+        results.push({ status: 'ambiguous', raw: entry.raw, oldCode: oldToken, reason: 'Saknar nytt serienummer.' });
+        return;
+      }
+
+      if (matchedCases.length > 1) {
+        results.push({ status: 'ambiguous', raw: entry.raw, oldCode: oldToken, newCode: newToken, reason: `Flera ärenden (${matchedCases.length} st) har samma gamla nummer "${oldToken}".` });
+        return;
+      }
+
+      const targetCase = matchedCases[0];
+      const normNew = normalizeCode(newToken);
+
+      if (codesEqual(newToken, targetCase.oldSerial) || codesEqual(newToken, targetCase.oldIndivid)) {
+        results.push({ status: 'ambiguous', raw: entry.raw, targetCase, oldCode: oldToken, newCode: newToken, reason: 'Nytt serienummer är identiskt med det gamla numret.' });
+        return;
+      }
+
+      if (seenCaseIds.has(targetCase.id)) {
+        results.push({ status: 'duplicate', raw: entry.raw, targetCase, oldCode: oldToken, newCode: newToken, reason: 'Samma garantiärende förekommer redan på en tidigare rad i listan.' });
+        return;
+      }
+
+      if (seenNewSerials.has(normNew)) {
+        results.push({ status: 'duplicate', raw: entry.raw, targetCase, oldCode: oldToken, newCode: newToken, reason: `Dubblett: "${newToken}" används redan på en tidigare rad i listan.` });
+        return;
+      }
+
+      const otherOwnerId = existingNewSerialOwner.get(normNew);
+      if (otherOwnerId && otherOwnerId !== targetCase.id) {
+        results.push({ status: 'duplicate', raw: entry.raw, targetCase, oldCode: oldToken, newCode: newToken, reason: `Dubblett: "${newToken}" är redan registrerat på ett annat garantiärende.` });
+        return;
+      }
+
+      if (targetCase.newSerial && codesEqual(targetCase.newSerial, newToken)) {
+        seenCaseIds.add(targetCase.id);
+        seenNewSerials.add(normNew);
+        results.push({ status: 'already_done', raw: entry.raw, targetCase, oldCode: oldToken, newCode: newToken, reason: 'Redan ifyllt med exakt samma nya serienummer.' });
+        return;
+      }
+
+      if (targetCase.newSerial && !allowOverwrite) {
+        results.push({
+          status: 'conflict',
+          raw: entry.raw,
+          targetCase,
+          oldCode: oldToken,
+          newCode: newToken,
+          reason: `Redan ifyllt med "${targetCase.newSerial}". Kryssa i "Skriv över" nedan för att ändra.`
+        });
+        return;
+      }
+
+      seenCaseIds.add(targetCase.id);
+      seenNewSerials.add(normNew);
+      results.push({
+        status: 'matched',
+        raw: entry.raw,
+        targetCase,
+        oldCode: oldToken,
+        newCode: newToken,
+        willOverwrite: Boolean(targetCase.newSerial)
+      });
+    });
+
+    return {
+      isMultiCol: isTabular && colCount >= 3,
+      headers,
+      detectedOldCol,
+      detectedNewCol,
+      results,
+      matched: results.filter(r => r.status === 'matched'),
+      conflicts: results.filter(r => r.status === 'conflict' || r.status === 'duplicate' || r.status === 'ambiguous'),
+      alreadyDone: results.filter(r => r.status === 'already_done'),
+      notFound: results.filter(r => r.status === 'not_found')
+    };
+  }
+
+  function openSupplierModal() {
+    supplierState.aoa = null;
+    supplierState.lastParsed = null;
+    const modal = document.getElementById('garanti-supplier-modal');
+    const ta = document.getElementById('garanti-supplier-textarea');
+    const rma = document.getElementById('garanti-supplier-rma');
+    const ow = document.getElementById('garanti-supplier-overwrite');
+    if (ta) ta.value = '';
+    if (rma) rma.value = '';
+    if (ow) ow.checked = false;
+    if (modal) modal.classList.remove('hidden');
+    updateSupplierPreview(true);
+    setTimeout(() => ta?.focus(), 60);
+  }
+
+  function closeSupplierModal() {
+    document.getElementById('garanti-supplier-modal')?.classList.add('hidden');
+    supplierState.aoa = null;
+    supplierState.lastParsed = null;
+  }
+
+  function clearSupplierInput() {
+    supplierState.aoa = null;
+    const ta = document.getElementById('garanti-supplier-textarea');
+    const fileInput = document.getElementById('garanti-supplier-file');
+    if (ta) ta.value = '';
+    if (fileInput) fileInput.value = '';
+    updateSupplierPreview(true);
+    ta?.focus();
+  }
+
+  function onSupplierTextInput() {
+    supplierState.aoa = null;
+    updateSupplierPreview(true);
+  }
+
+  function handleSupplierExcelFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!window.XLSX) {
+      if (typeof window.showToast === 'function') window.showToast('SheetJS (XLSX) kunde inte laddas.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = window.XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const aoa = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+        supplierState.aoa = aoa;
+        const ta = document.getElementById('garanti-supplier-textarea');
+        if (ta) {
+          ta.value = aoa
+            .filter(r => Array.isArray(r) && r.some(c => cleanCell(c) !== ''))
+            .map(r => r.map(c => cleanCell(c)).join('\t'))
+            .join('\n');
+        }
+        updateSupplierPreview(true);
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa Excel-filen: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+    event.target.value = '';
+  }
+
+  function updateSupplierPreview(resetColSelects = false) {
+    const ta = document.getElementById('garanti-supplier-textarea');
+    const colPicker = document.getElementById('garanti-supplier-col-picker');
+    const oldSel = document.getElementById('garanti-supplier-old-col');
+    const newSel = document.getElementById('garanti-supplier-new-col');
+    const summaryEl = document.getElementById('garanti-supplier-summary');
+    const tbody = document.getElementById('garanti-supplier-preview-tbody');
+    const applyBtn = document.getElementById('garanti-supplier-apply-btn');
+    const allowOverwrite = Boolean(document.getElementById('garanti-supplier-overwrite')?.checked);
+
+    const store = getStore();
+    const cases = Array.isArray(store.cases) ? store.cases : [];
+    const input = supplierState.aoa || (ta?.value || '');
+
+    const colOptions = { allowOverwrite };
+    if (!resetColSelects && colPicker && !colPicker.classList.contains('hidden') && oldSel && newSel) {
+      colOptions.oldCol = Number(oldSel.value);
+      colOptions.newCol = Number(newSel.value);
+    }
+
+    const parsed = parseSupplierReplacements(input, cases, colOptions);
+    supplierState.lastParsed = parsed;
+
+    if (colPicker && oldSel && newSel) {
+      if (parsed.isMultiCol && parsed.headers.length >= 3) {
+        colPicker.classList.remove('hidden');
+        if (resetColSelects || oldSel.options.length !== parsed.headers.length) {
+          const optsHtml = parsed.headers.map((h, i) => `<option value="${i}">${escapeHtml(h)}</option>`).join('');
+          oldSel.innerHTML = optsHtml;
+          newSel.innerHTML = optsHtml;
+          oldSel.value = String(parsed.detectedOldCol ?? 0);
+          newSel.value = String(parsed.detectedNewCol ?? 1);
+        }
+      } else {
+        colPicker.classList.add('hidden');
+      }
+    }
+
+    if (summaryEl) {
+      if (!parsed.results.length) {
+        summaryEl.innerHTML = '';
+      } else {
+        summaryEl.innerHTML = `
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400">✓ ${parsed.matched.length} säkra matchningar</span>
+          ${parsed.alreadyDone.length ? `<span class="px-2.5 py-1 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-300">● ${parsed.alreadyDone.length} redan klara</span>` : ''}
+          ${parsed.conflicts.length ? `<span class="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-300">⚠ ${parsed.conflicts.length} konflikter / oklara</span>` : ''}
+          ${parsed.notFound.length ? `<span class="px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-300">✕ ${parsed.notFound.length} ej hittade</span>` : ''}
+        `;
+      }
+    }
+
+    if (applyBtn) {
+      const n = parsed.matched.length;
+      applyBtn.disabled = n === 0;
+      applyBtn.innerHTML = `<i class="fa-solid fa-check-double"></i><span>${n > 0 ? `Applicera ${n} säkra ersättningar` : 'Applicera ersättningar'}</span>`;
+    }
+
+    if (!tbody) return;
+    if (!parsed.results.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400">Klistra in leverantörens lista ovan eller välj en Excel-fil för att se förhandsvisning.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = parsed.results.map(r => {
+      const badge =
+        r.status === 'matched'
+          ? `<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 font-bold">${r.willOverwrite ? '✓ Skriver över' : '✓ 100% säker'}</span>`
+          : r.status === 'already_done'
+          ? '<span class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/35 font-bold">Redan ifylld</span>'
+          : r.status === 'not_found'
+          ? '<span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/35 font-bold">Ej hittad</span>'
+          : '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/35 font-bold">⚠ Blockerad</span>';
+
+      const rowCls =
+        r.status === 'matched'
+          ? 'bg-emerald-500/5'
+          : r.status === 'not_found'
+          ? 'bg-rose-500/5 opacity-80'
+          : r.status === 'already_done'
+          ? 'bg-sky-500/5 opacity-80'
+          : 'bg-amber-500/5';
+
+      const oldInd = r.targetCase ? escapeHtml(r.targetCase.oldIndivid || '–') : '–';
+      const oldSer = r.targetCase ? escapeHtml(r.targetCase.oldSerial || r.oldCode || '–') : escapeHtml(r.oldCode || r.raw || '–');
+      const newSer = r.newCode ? `<span class="text-emerald-300 font-bold">${escapeHtml(r.newCode)}</span>` : '<span class="text-slate-500">–</span>';
+      const info = r.status === 'matched'
+        ? `${r.targetCase.artikel ? `<span class="text-brand-400 font-bold mr-1.5">${escapeHtml(r.targetCase.artikel)}</span>` : ''}${escapeHtml(r.targetCase.benamning || '')}`
+        : `<span class="text-slate-400">${escapeHtml(r.reason || '')}</span>`;
+
+      return `
+        <tr class="${rowCls}">
+          <td class="py-2 px-3 whitespace-nowrap">${badge}</td>
+          <td class="py-2 px-3 font-mono font-bold text-slate-200 whitespace-nowrap">${oldInd}</td>
+          <td class="py-2 px-3 font-mono whitespace-nowrap">
+            <span class="text-slate-300">${oldSer}</span>
+            <span class="text-slate-500 mx-1.5">→</span>
+            ${newSer}
+          </td>
+          <td class="py-2 px-3 text-slate-200">${info}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function applySupplierReplacements() {
+    const parsed = supplierState.lastParsed;
+    if (!parsed || !parsed.matched.length) return;
+
+    const rmaNote = cleanCell(document.getElementById('garanti-supplier-rma')?.value || '');
+    const store = getStore();
+    const cases = Array.isArray(store.cases) ? store.cases : [];
+    const nowIso = new Date().toISOString();
+    let updatedCount = 0;
+
+    parsed.matched.forEach(m => {
+      const target = cases.find(c => c.id === m.targetCase.id);
+      if (!target) return;
+      target.newSerial = m.newCode;
+      target.status = target.newIndivid ? 'replaced' : 'received';
+      if (rmaNote && !target.note) {
+        target.note = rmaNote;
+      } else if (rmaNote && !target.note.includes(rmaNote)) {
+        target.note = `${rmaNote} • ${target.note}`;
+      }
+      target.updatedAt = nowIso;
+      updatedCount += 1;
+    });
+
+    await saveStore();
+    closeSupplierModal();
+    uiState.filterStatus = 'received';
+    uiState.currentPage = 1;
+    uiState.feedback = {
+      type: 'matched',
+      message: `RMA-LISTA APPLICERAD: ${updatedCount} ${updatedCount === 1 ? 'ärende' : 'ärenden'} fick nytt serienummer och flyttades till "Mottagna" – fyll nu i Nytt individnr manuellt.`
+    };
+    render();
+    if (typeof window.showToast === 'function') {
+      window.showToast(`Uppdaterade ${updatedCount} RMA-ärenden! Visar fliken Mottagna.`);
+    }
+  }
+
   // ==================== INLINE REDIGERING & STATUS ====================
   async function updateCaseField(caseId, field, value, moveNext = false) {
     const store = getStore();
@@ -960,6 +1534,10 @@
                 <span>Importera</span>
                 <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalGaranti.handleFileUpload(event)" />
               </label>
+              <button type="button" onclick="window.portalGaranti.openSupplierModal()" class="h-8 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition" title="Klistra in RMA-/ersättningslista från leverantör (mail eller Excel)">
+                <i class="fa-solid fa-truck-fast"></i>
+                <span>RMA-lista</span>
+              </button>
               <button type="button" onclick="window.portalGaranti.openPasteExcelModal()" class="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition">
                 <i class="fa-solid fa-table"></i>
                 <span>Klistra in Excel</span>
@@ -1096,6 +1674,14 @@
     openPasteExcelModal,
     closePasteExcelModal,
     processPastedExcel,
+    parseSupplierReplacements,
+    openSupplierModal,
+    closeSupplierModal,
+    clearSupplierInput,
+    onSupplierTextInput,
+    handleSupplierExcelFile,
+    updateSupplierPreview,
+    applySupplierReplacements,
     openAddModal,
     closeAddModal,
     submitAddModal,
