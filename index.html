@@ -5106,7 +5106,6 @@
           }">
             <button type="button" onclick="toggleSlicerFilterEncoded('serienummer', '${enc}')" class="flex-1 min-w-0 text-left flex items-center justify-between gap-2 py-0.5">
               <span class="truncate ${isCopied && !active ? 'underline decoration-blue-500/50' : ''}">${ser}</span>
-              <span class="text-[10px] font-sans opacity-75 shrink-0">Ind: ${ind}</span>
             </button>
             ${ser !== '-' ? `
               <button type="button" onclick="event.stopPropagation(); copySerialNr('${safeSer}')" class="w-5 h-5 rounded-md ${isCopied ? 'bg-blue-500 text-white' : 'bg-black/10 dark:bg-white/10 text-slate-400'} hover:bg-blue-600 hover:text-white flex items-center justify-center shrink-0 transition" title="Kopiera serienummer">
