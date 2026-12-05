@@ -740,7 +740,7 @@
     if (!filteredCases.length) {
       return `
         <tr>
-          <td colspan="5" class="py-12 px-4 text-center text-xs sm:text-sm text-slate-400 font-semibold">
+          <td colspan="6" class="py-12 px-4 text-center text-xs sm:text-sm text-slate-400 font-semibold">
             Inga garantiärenden att visa. Klicka på <strong>"Importera Excel"</strong>, <strong>"Klistra in Excel"</strong> eller <strong>"+ Nytt ärende"</strong> ovan.
           </td>
         </tr>
@@ -752,13 +752,13 @@
       let badgeHtml = '';
       let rowBg = '';
       if (c.status === 'replaced') {
-        badgeHtml = '<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30" title="Utbytt & Klar"><i class="fa-solid fa-check text-xs"></i></span>';
+        badgeHtml = '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30" title="Utbytt & Klar"><i class="fa-solid fa-check text-[11px]"></i></span>';
         rowBg = 'bg-emerald-500/5';
       } else if (c.status === 'received') {
-        badgeHtml = '<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30" title="Mottagen – redo för utbyte"><i class="fa-solid fa-box-open text-xs"></i></span>';
+        badgeHtml = '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30" title="Mottagen – redo för utbyte"><i class="fa-solid fa-box-open text-[11px]"></i></span>';
         rowBg = 'bg-sky-500/5';
       } else {
-        badgeHtml = '<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30" title="Väntar på retur från leverantör"><i class="fa-regular fa-clock text-xs"></i></span>';
+        badgeHtml = '<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30" title="Väntar på retur från leverantör"><i class="fa-regular fa-clock text-[11px]"></i></span>';
       }
       if (isActive) rowBg += ' ring-2 ring-inset ring-brand-500/60';
 
@@ -768,18 +768,15 @@
       const newSerCopied = copiedValues.includes(cleanCell(c.newSerial));
 
       return `
-        <tr class="${rowBg} hover:bg-slate-100/60 dark:hover:bg-slate-800/70 transition align-top">
-          <td class="py-3 px-3 text-center whitespace-nowrap">${badgeHtml}</td>
+        <tr class="${rowBg} hover:bg-slate-100/60 dark:hover:bg-slate-800/70 transition align-middle">
+          <td class="py-1.5 px-2.5 text-center whitespace-nowrap">${badgeHtml}</td>
 
-          <!-- GAMMALT -> NYTT INDIVIDNR -->
-          <td class="py-2.5 px-3 font-mono whitespace-nowrap space-y-1.5">
-            <div class="flex items-center gap-1.5 text-xs">
-              <span class="text-[10px] font-sans font-bold uppercase text-slate-400 w-7">Gml</span>
-              <span class="${oldIndCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-300 font-bold'}">${escapeHtml(c.oldIndivid || '–')}</span>
+          <!-- GAMMALT -> NYTT INDIVIDNR (1-rads kompakt) -->
+          <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">
+            <div class="inline-flex items-center gap-1 text-xs">
+              <span class="${oldIndCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}">${escapeHtml(c.oldIndivid || '–')}</span>
               ${renderCopyBtn(c.id, 'oldIndivid', c.oldIndivid, 'gammalt individnr', copiedValues)}
-            </div>
-            <div class="flex items-center gap-1.5 text-xs">
-              <span class="text-[10px] font-sans font-bold uppercase text-emerald-400 w-7">Nytt</span>
+              <span class="text-slate-500 px-0.5">→</span>
               <input
                 id="gar-new-ind-${c.id}"
                 type="text"
@@ -787,56 +784,57 @@
                 placeholder="Nytt individnr..."
                 onchange="window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, false)"
                 onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.portalGaranti.updateCaseField('${c.id}', 'newIndivid', this.value, true); }"
-                class="w-32 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-extrabold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-slate-900 dark:text-white'} focus:outline-none focus:ring-2 focus:ring-brand-500"
+                class="w-28 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newIndCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-slate-900 dark:text-white'} focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               ${renderCopyBtn(c.id, 'newIndivid', c.newIndivid, 'nytt individnr', copiedValues)}
             </div>
           </td>
 
-          <!-- GAMMALT -> NYTT SERIENR -->
-          <td class="py-2.5 px-3 font-mono whitespace-nowrap space-y-1.5">
-            <div class="flex items-center gap-1.5 text-xs">
-              <span class="text-[10px] font-sans font-bold uppercase text-slate-400 w-7">Gml</span>
-              <span class="${oldSerCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-300 font-bold'}">${escapeHtml(c.oldSerial || '–')}</span>
+          <!-- GAMMALT -> NYTT SERIENR (1-rads kompakt) -->
+          <td class="py-1.5 px-2.5 font-mono whitespace-nowrap">
+            <div class="inline-flex items-center gap-1 text-xs">
+              <span class="${oldSerCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50 font-bold' : 'text-slate-600 dark:text-slate-200 font-bold'}">${escapeHtml(c.oldSerial || '–')}</span>
               ${renderCopyBtn(c.id, 'oldSerial', c.oldSerial, 'gammalt serienr', copiedValues)}
-            </div>
-            <div class="flex items-center gap-1.5 text-xs">
-              <span class="text-[10px] font-sans font-bold uppercase text-emerald-400 w-7">Nytt</span>
+              <span class="text-slate-500 px-0.5">→</span>
               <input
                 id="gar-new-ser-${c.id}"
                 type="text"
                 value="${escapeHtml(c.newSerial || '')}"
-                placeholder="Skanna nytt serienr..."
+                placeholder="Nytt serienr..."
                 onchange="window.portalGaranti.updateCaseField('${c.id}', 'newSerial', this.value, false)"
                 onkeydown="if (event.key === 'Enter') { event.preventDefault(); window.portalGaranti.updateCaseField('${c.id}', 'newSerial', this.value, true); }"
-                class="w-36 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-extrabold ${newSerCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-emerald-600 dark:text-emerald-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                class="w-32 h-7 px-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono font-bold ${newSerCopied ? 'text-blue-500 dark:text-blue-400 border-blue-500/50' : 'text-emerald-600 dark:text-emerald-300'} focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
               ${renderCopyBtn(c.id, 'newSerial', c.newSerial, 'nytt serienr', copiedValues)}
             </div>
           </td>
 
-          <!-- ARTNR & BENÄMNING + NOTERING -->
-          <td class="py-2.5 px-3 min-w-[200px] space-y-1">
-            <div class="flex items-center gap-2">
-              ${c.artikel ? `<span class="px-2 py-0.5 rounded-md bg-brand-500/15 text-brand-500 dark:text-brand-300 font-mono text-[11px] font-extrabold">${escapeHtml(c.artikel)}</span>` : ''}
-              <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(c.benamning || '–')}</span>
+          <!-- ARTNR & BENÄMNING (1-rads kompakt med full tooltip) -->
+          <td class="py-1.5 px-2.5 max-w-[280px]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              ${c.artikel ? `<span class="px-1.5 py-0.5 rounded-md bg-brand-500/15 text-brand-500 dark:text-brand-300 font-mono text-[11px] font-bold shrink-0">${escapeHtml(c.artikel)}</span>` : ''}
+              <span class="text-xs font-medium text-slate-800 dark:text-slate-100 truncate" title="${escapeHtml(c.benamning || '–')}">${escapeHtml(c.benamning || '–')}</span>
             </div>
+          </td>
+
+          <!-- NOTERING (1-rads kompakt) -->
+          <td class="py-1.5 px-2.5 w-40">
             <input
               type="text"
               value="${escapeHtml(c.note || '')}"
-              placeholder="Ärendenr / notering..."
+              placeholder="Notering..."
               onchange="window.portalGaranti.updateCaseField('${c.id}', 'note', this.value, false)"
-              class="w-full px-2 py-0.5 rounded-lg bg-transparent hover:bg-slate-100 dark:hover:bg-slate-900/70 focus:bg-white dark:focus:bg-slate-900 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 focus:outline-none"
+              class="w-full h-7 px-2 rounded-lg bg-transparent hover:bg-slate-100 dark:hover:bg-slate-900/70 focus:bg-white dark:focus:bg-slate-900 border border-transparent focus:border-slate-300 dark:focus:border-slate-700 text-xs text-slate-500 dark:text-slate-300 focus:outline-none"
             />
           </td>
 
           <!-- ÅTGÄRD -->
-          <td class="py-2.5 px-3 text-right whitespace-nowrap">
-            <div class="inline-flex items-center gap-1.5">
+          <td class="py-1.5 px-2.5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
               <button
                 type="button"
                 onclick="window.portalGaranti.toggleCaseStatus('${c.id}')"
-                class="px-2.5 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                class="h-7 px-2.5 rounded-lg text-xs font-bold transition ${
                   c.status === 'replaced'
                     ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-amber-500 hover:text-white'
                     : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -847,7 +845,7 @@
               <button
                 type="button"
                 onclick="window.portalGaranti.deleteCase('${c.id}')"
-                class="w-7 h-7 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white flex items-center justify-center text-xs transition"
+                class="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white flex items-center justify-center text-xs transition"
                 title="Ta bort ärende"
               >
                 <i class="fa-solid fa-trash-can"></i>
@@ -1049,15 +1047,16 @@
             </div>
           </div>
 
-          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-335px)] min-h-[220px]">
+          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-300px)] min-h-[200px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-slate-500 dark:text-slate-400 text-[11px] font-extrabold uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th class="py-2.5 px-3 text-center w-14">Status</th>
-                  <th class="py-2.5 px-3">Gammalt → Nytt Individnr</th>
-                  <th class="py-2.5 px-3">Gammalt → Nytt Serienr</th>
-                  <th class="py-2.5 px-3">Artnr / Benämning</th>
-                  <th class="py-2.5 px-3 text-right">Åtgärd</th>
+                  <th class="py-2 px-2.5 text-center w-12">Status</th>
+                  <th class="py-2 px-2.5">Gammalt → Nytt Individnr</th>
+                  <th class="py-2 px-2.5">Gammalt → Nytt Serienr</th>
+                  <th class="py-2 px-2.5">Artnr / Benämning</th>
+                  <th class="py-2 px-2.5">Notering</th>
+                  <th class="py-2 px-2.5 text-right">Åtgärd</th>
                 </tr>
               </thead>
               <tbody id="garanti-table-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">

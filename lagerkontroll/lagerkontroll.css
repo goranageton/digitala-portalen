@@ -585,7 +585,7 @@
   width: 100%;
   overflow-x: auto;
   overflow-y: auto;
-  max-height: calc(100vh - 430px);
+  max-height: calc(100vh - 390px);
   min-height: 200px;
 }
 
@@ -599,7 +599,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 0.75rem 1.25rem;
+  padding: 0.6rem 1rem;
   background-color: var(--lk-bg-card-alt);
   border-bottom: 1px solid var(--lk-border-color);
   font-size: 0.75rem;
@@ -609,7 +609,7 @@
 }
 
 #view-lagerkontroll table.lk-table td {
-  padding: 0.875rem 1.25rem;
+  padding: 0.45rem 1rem;
   border-bottom: 1px solid rgba(30, 41, 59, 0.75);
   font-size: 0.875rem;
   vertical-align: middle;

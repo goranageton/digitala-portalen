@@ -701,16 +701,16 @@
           </div>
 
           <!-- Rullista med direkt synlig tabell utan att behöva scrolla hela sidan -->
-          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-slate-800 max-h-[calc(100vh-310px)] min-h-[220px]">
+          <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-slate-800 max-h-[calc(100vh-300px)] min-h-[200px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                 <tr>
-                  <th class="py-2.5 px-3 w-14 text-center">Status</th>
-                  <th class="py-2.5 px-3">Individnr</th>
-                  <th class="py-2.5 px-3">Artikelnr</th>
-                  <th class="py-2.5 px-3">Serienummer</th>
-                  <th class="py-2.5 px-3">Benämning</th>
-                  <th class="py-2.5 px-3 text-right">Åtgärd</th>
+                  <th class="py-2 px-3 w-12 text-center">Status</th>
+                  <th class="py-2 px-3">Individnr</th>
+                  <th class="py-2 px-3">Artikelnr</th>
+                  <th class="py-2 px-3">Serienummer</th>
+                  <th class="py-2 px-3">Benämning</th>
+                  <th class="py-2 px-3 text-right">Åtgärd</th>
                 </tr>
               </thead>
               <tbody id="inv-table-body" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs"></tbody>
@@ -6013,8 +6013,8 @@
 
           return `
             <tr class="${rowBg} hover:bg-slate-100/70 dark:hover:bg-slate-800/80 transition">
-              <td class="py-2.5 px-4 text-center whitespace-nowrap">${badgeHtml}</td>
-              <td class="py-2.5 px-4 font-mono font-extrabold whitespace-nowrap">
+              <td class="py-1.5 px-3 text-center whitespace-nowrap">${badgeHtml}</td>
+              <td class="py-1.5 px-3 font-mono font-extrabold whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
                   <span class="${isCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50' : ''}">${r.individ || '-'}</span>
                   ${r.individ && r.individ !== '-' ? `
@@ -6024,8 +6024,8 @@
                   ` : ''}
                 </div>
               </td>
-              <td class="py-2.5 px-4 font-mono font-semibold text-brand-600 dark:text-brand-400 whitespace-nowrap">${r.artikel || '-'}</td>
-              <td class="py-2.5 px-4 font-mono whitespace-nowrap">
+              <td class="py-1.5 px-3 font-mono font-semibold text-brand-600 dark:text-brand-400 whitespace-nowrap">${r.artikel || '-'}</td>
+              <td class="py-1.5 px-3 font-mono whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
                   <span class="${isSerialCopied ? 'text-blue-500 dark:text-blue-400 underline decoration-blue-500/50' : ''}">${r.serienummer || '-'}</span>
                   ${r.serienummer && r.serienummer !== '-' ? `
@@ -6035,14 +6035,16 @@
                   ` : ''}
                 </div>
               </td>
-              <td class="py-2.5 px-4 font-medium">${r.benamning || '-'}</td>
-              <td class="py-2.5 px-4 text-right whitespace-nowrap">
+              <td class="py-1.5 px-3 font-medium max-w-[360px]">
+                <div class="truncate" title="${escapeAccHtml(r.benamning || '-')}">${escapeAccHtml(r.benamning || '-')}</div>
+              </td>
+              <td class="py-1.5 px-3 text-right whitespace-nowrap">
                 ${r.isExtra ? `
-                  <button type="button" onclick="removeExtraScanLog('${r.scanId || r.id}')" class="px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white text-xs font-bold transition">
+                  <button type="button" onclick="removeExtraScanLog('${r.scanId || r.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white text-xs font-bold transition">
                     Ta bort
                   </button>
                 ` : `
-                  <button type="button" onclick="toggleManualInventoryCheck('${r.id}')" class="px-3 py-1 rounded-xl text-xs font-extrabold transition ${
+                  <button type="button" onclick="toggleManualInventoryCheck('${r.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
                     r.checked
                       ? 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-amber-500 hover:text-white'
                       : 'bg-emerald-600 hover:bg-emerald-500 text-white'
