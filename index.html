@@ -9126,16 +9126,10 @@
         return;
       }
 
-      const toneClasses = {
-        sky: 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/30 text-sky-700 dark:text-sky-200',
-        indigo: 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-500/30 text-indigo-700 dark:text-indigo-200',
-        amber: 'bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-700 dark:text-amber-200',
-        emerald: 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300',
-        default: 'bg-slate-100/80 dark:bg-slate-800/80 hover:bg-indigo-600/15 dark:hover:bg-indigo-600/25 border-slate-200 dark:border-slate-700/70 hover:border-indigo-500/40 text-slate-700 dark:text-slate-200'
-      };
+      const neutralBtnCls = 'bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/90 border-slate-200 dark:border-slate-700/70 text-slate-700 dark:text-slate-200';
 
       container.innerHTML = visibleItems.map(s => `
-        <button type="button" onclick="runPortalShortcut('${s.id}')" class="w-full text-left px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition ${toneClasses[s.tone] || toneClasses.default}">
+        <button type="button" onclick="runPortalShortcut('${s.id}')" class="w-full text-left px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition ${neutralBtnCls}">
           <i class="fa-solid ${s.icon} text-[11px] opacity-80 w-3.5 text-center shrink-0"></i>
           <span class="truncate">${escapeAccHtml(s.label)}</span>
         </button>
