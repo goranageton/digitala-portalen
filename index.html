@@ -685,7 +685,6 @@
               <button type="button" onclick="setInventoryViewMode('matched')" id="inv-mode-matched" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition text-slate-600 dark:text-slate-300">Stämmer (<span id="inv-count-matched">0</span>)</button>
               <button type="button" onclick="setInventoryViewMode('missing')" id="inv-mode-missing" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition text-slate-600 dark:text-slate-300">Saknas (<span id="inv-count-missing-btn">0</span>)</button>
               <button type="button" onclick="setInventoryViewMode('extra')" id="inv-mode-extra" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition text-slate-600 dark:text-slate-300">Ej i system (<span id="inv-count-extra">0</span>)</button>
-              <button type="button" onclick="setInventoryViewMode('scanned')" id="inv-mode-scanned" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition text-slate-600 dark:text-slate-300">Skanningsordning (<span id="inv-count-scanned">0</span>)</button>
             </div>
 
             <!-- Fritextsökning & Artikelfilter -->
@@ -5992,9 +5991,8 @@
       const missBtnEl = document.getElementById('inv-count-missing-btn');
       if (missBtnEl) missBtnEl.textContent = missingItems.length;
       document.getElementById('inv-count-extra').textContent = extraScans.length;
-      document.getElementById('inv-count-scanned').textContent = scans.length;
 
-      ['all', 'matched', 'missing', 'extra', 'scanned'].forEach(m => {
+      ['all', 'matched', 'missing', 'extra'].forEach(m => {
         const btn = document.getElementById(`inv-mode-${m}`);
         if (!btn) return;
         if (m === activeInventoryViewMode) {
@@ -6009,56 +6007,42 @@
 
       let rowsToRender = [];
 
-      if (activeInventoryViewMode === 'scanned') {
-        rowsToRender = scans.map(s => ({
-          isExtra: s.status === 'extra',
-          id: s.matchedItemId || s.id,
-          matchedItemId: s.matchedItemId,
-          scanId: s.id,
-          checked: s.status === 'matched',
-          individ: s.individ || s.code,
-          artikel: s.artikel || '-',
-          serienummer: s.serienummer || '-',
-          benamning: resolveItemBenamning(s)
-        }));
-      } else {
-        const sysMapped = sys.map(item => ({
-          isExtra: false,
-          id: item.id,
-          checked: item.checked,
-          checkedAt: item.checkedAt || null,
-          individ: item.individ,
-          artikel: item.artikel,
-          serienummer: item.serienummer,
-          benamning: resolveItemBenamning(item)
-        }));
+      const sysMapped = sys.map(item => ({
+        isExtra: false,
+        id: item.id,
+        checked: item.checked,
+        checkedAt: item.checkedAt || null,
+        individ: item.individ,
+        artikel: item.artikel,
+        serienummer: item.serienummer,
+        benamning: resolveItemBenamning(item)
+      }));
 
-        const extraMapped = extraScans.map(s => ({
-          isExtra: true,
-          id: s.id,
-          scanId: s.id,
-          checked: false,
-          individ: s.code,
-          artikel: '-',
-          serienummer: '-',
-          benamning: 'Finns fysiskt på lager men saknas i systemexporten'
-        }));
+      const extraMapped = extraScans.map(s => ({
+        isExtra: true,
+        id: s.id,
+        scanId: s.id,
+        checked: false,
+        individ: s.code,
+        artikel: '-',
+        serienummer: '-',
+        benamning: 'Finns fysiskt på lager men saknas i systemexporten'
+      }));
 
-        if (activeInventoryViewMode === 'matched') {
-          const matchedFromScans = scans
-            .filter(s => s.status === 'matched')
-            .map(s => sysMapped.find(m => m.id === s.matchedItemId))
-            .filter(Boolean);
-          const scanIdSet = new Set(matchedFromScans.map(m => m.id));
-          const remainingMatched = sysMapped
-            .filter(r => r.checked && !scanIdSet.has(r.id))
-            .sort((a, b) => (a.checkedAt || '').localeCompare(b.checkedAt || ''));
-          rowsToRender = [...matchedFromScans, ...remainingMatched];
-        }
-        else if (activeInventoryViewMode === 'missing') rowsToRender = sysMapped.filter(r => !r.checked);
-        else if (activeInventoryViewMode === 'extra') rowsToRender = extraMapped;
-        else rowsToRender = [...extraMapped, ...sysMapped];
+      if (activeInventoryViewMode === 'matched') {
+        const matchedFromScans = scans
+          .filter(s => s.status === 'matched')
+          .map(s => sysMapped.find(m => m.id === s.matchedItemId))
+          .filter(Boolean);
+        const scanIdSet = new Set(matchedFromScans.map(m => m.id));
+        const remainingMatched = sysMapped
+          .filter(r => r.checked && !scanIdSet.has(r.id))
+          .sort((a, b) => (a.checkedAt || '').localeCompare(b.checkedAt || ''));
+        rowsToRender = [...matchedFromScans, ...remainingMatched];
       }
+      else if (activeInventoryViewMode === 'missing') rowsToRender = sysMapped.filter(r => !r.checked);
+      else if (activeInventoryViewMode === 'extra') rowsToRender = extraMapped;
+      else rowsToRender = [...extraMapped, ...sysMapped];
 
       const applySlicerToTable = (activeInventoryViewMode === 'all' || activeInventoryViewMode === 'missing') &&
         !document.getElementById('excel-slicer-panel')?.classList.contains('hidden');
