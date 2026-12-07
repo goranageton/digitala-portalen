@@ -1042,6 +1042,13 @@
       message: `RMA-LISTA APPLICERAD: ${updatedCount} ${updatedCount === 1 ? 'ärende' : 'ärenden'} fick nytt serienummer och flyttades till "Mottagna" – fyll nu i Nytt individnr manuellt.`
     };
     render();
+    setTimeout(() => {
+      const firstInd = document.querySelector('#garanti-table-tbody input[id^="gar-new-ind-"]');
+      if (firstInd) {
+        firstInd.focus();
+        firstInd.select?.();
+      }
+    }, 50);
     if (typeof window.showToast === 'function') {
       window.showToast(`Uppdaterade ${updatedCount} RMA-ärenden! Visar fliken Mottagna.`);
     }
@@ -1056,6 +1063,13 @@
     const cleaned = cleanCell(value);
     if (item[field] === cleaned && !moveNext) return;
 
+    const cases = store.cases || [];
+    const beforeFiltered = moveNext && field === 'newIndivid' ? getFilteredCases(cases) : [];
+    const curFilteredIdx = beforeFiltered.findIndex(c => c.id === caseId);
+    const nextCaseId = curFilteredIdx >= 0 && curFilteredIdx + 1 < beforeFiltered.length
+      ? beforeFiltered[curFilteredIdx + 1].id
+      : null;
+
     item[field] = cleaned;
     item.updatedAt = new Date().toISOString();
 
@@ -1067,7 +1081,6 @@
       }
     }
 
-    await saveStore();
     render();
 
     if (moveNext) {
@@ -1078,14 +1091,26 @@
             nextEl.focus();
             nextEl.select?.();
           }
-        }, 40);
+        }, 25);
       } else if (field === 'newIndivid') {
         setTimeout(() => {
-          const scanEl = document.getElementById('garanti-scan-input');
-          if (scanEl) scanEl.focus();
-        }, 40);
+          let targetEl = nextCaseId ? document.getElementById(`gar-new-ind-${nextCaseId}`) : null;
+          if (!targetEl) {
+            const allIndInputs = Array.from(document.querySelectorAll('#garanti-table-tbody input[id^="gar-new-ind-"]'));
+            targetEl = allIndInputs.find(el => !el.value.trim()) || allIndInputs[0] || null;
+          }
+          if (targetEl) {
+            targetEl.focus();
+            targetEl.select?.();
+          } else {
+            const scanEl = document.getElementById('garanti-scan-input');
+            if (scanEl) scanEl.focus();
+          }
+        }, 25);
       }
     }
+
+    await saveStore();
   }
 
   async function toggleCaseStatus(caseId) {
