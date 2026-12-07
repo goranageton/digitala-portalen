@@ -273,6 +273,10 @@
       const ra = statusOrder[a.status] ?? 2;
       const rb = statusOrder[b.status] ?? 2;
       if (ra !== rb) return ra - rb;
+      if (ra === 0 || ra === 1) {
+        const rmaCmp = compareByRmaOrder(a, b);
+        if (rmaCmp !== 0) return rmaCmp;
+      }
       const aHasNew = (a.newIndivid || a.newSerial) ? 0 : 1;
       const bHasNew = (b.newIndivid || b.newSerial) ? 0 : 1;
       return aHasNew - bHasNew;
@@ -989,6 +993,19 @@
     }).join('');
   }
 
+  function compareByRmaOrder(a, b) {
+    const aHas = typeof a.rmaOrder === 'number' && typeof a.rmaBatchSeq === 'number';
+    const bHas = typeof b.rmaOrder === 'number' && typeof b.rmaBatchSeq === 'number';
+    if (aHas && bHas) {
+      // Nyaste RMA-listan överst, och inom samma RMA-lista exakt 0, 1, 2, ... i inklistrad ordning
+      if (a.rmaBatchSeq !== b.rmaBatchSeq) return b.rmaBatchSeq - a.rmaBatchSeq;
+      return a.rmaOrder - b.rmaOrder;
+    }
+    if (aHas) return -1;
+    if (bHas) return 1;
+    return 0;
+  }
+
   async function applySupplierReplacements() {
     const parsed = supplierState.lastParsed;
     if (!parsed || !parsed.matched.length) return;
@@ -997,13 +1014,16 @@
     const store = getStore();
     const cases = Array.isArray(store.cases) ? store.cases : [];
     const nowIso = new Date().toISOString();
+    const batchSeq = Date.now();
     let updatedCount = 0;
 
-    parsed.matched.forEach(m => {
+    parsed.matched.forEach((m, orderIdx) => {
       const target = cases.find(c => c.id === m.targetCase.id);
       if (!target) return;
       target.newSerial = m.newCode;
       target.status = target.newIndivid ? 'replaced' : 'received';
+      target.rmaBatchSeq = batchSeq;
+      target.rmaOrder = orderIdx;
       if (rmaNote && !target.note) {
         target.note = rmaNote;
       } else if (rmaNote && !target.note.includes(rmaNote)) {
@@ -1295,13 +1315,17 @@
 
   function getFilteredCases(cases) {
     const q = uiState.searchQuery.trim().toLowerCase();
-    return cases.filter(c => {
+    const filtered = cases.filter(c => {
       if (uiState.filterStatus !== 'all' && c.status !== uiState.filterStatus) return false;
       if (uiState.filterArticle !== 'ALL' && (c.artikel || '') !== uiState.filterArticle) return false;
       if (!q) return true;
       return [c.oldIndivid, c.newIndivid, c.oldSerial, c.newSerial, c.artikel, c.benamning, c.note]
         .some(f => String(f || '').toLowerCase().includes(q));
     });
+    if (uiState.filterStatus === 'received' || uiState.filterStatus === 'replaced') {
+      return [...filtered].sort(compareByRmaOrder);
+    }
+    return filtered;
   }
 
   function renderCopyBtn(caseId, field, value, label, copiedValues) {
@@ -1692,6 +1716,8 @@
     handleSupplierExcelFile,
     updateSupplierPreview,
     applySupplierReplacements,
+    compareByRmaOrder,
+    getFilteredCases,
     openAddModal,
     closeAddModal,
     submitAddModal,

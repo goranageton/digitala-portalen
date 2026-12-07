@@ -6333,13 +6333,17 @@
       return s;
     }
 
-    function escapeAccHtml(val) {
+    function escapeHtml(val) {
       return String(val ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function escapeAccHtml(val) {
+      return escapeHtml(val);
     }
 
     // ==================== KLICKBART ARTIKELNR -> KOPPLADE RESERVDELAR (RULLLISTA) ====================
