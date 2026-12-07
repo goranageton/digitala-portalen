@@ -1085,28 +1085,24 @@
 
     if (moveNext) {
       if (field === 'newSerial') {
-        setTimeout(() => {
-          const nextEl = document.getElementById(`gar-new-ind-${caseId}`);
-          if (nextEl) {
-            nextEl.focus();
-            nextEl.select?.();
-          }
-        }, 25);
+        const nextEl = document.getElementById(`gar-new-ind-${caseId}`);
+        if (nextEl) {
+          nextEl.focus();
+          nextEl.select?.();
+        }
       } else if (field === 'newIndivid') {
-        setTimeout(() => {
-          let targetEl = nextCaseId ? document.getElementById(`gar-new-ind-${nextCaseId}`) : null;
-          if (!targetEl) {
-            const allIndInputs = Array.from(document.querySelectorAll('#garanti-table-tbody input[id^="gar-new-ind-"]'));
-            targetEl = allIndInputs.find(el => !el.value.trim()) || allIndInputs[0] || null;
-          }
-          if (targetEl) {
-            targetEl.focus();
-            targetEl.select?.();
-          } else {
-            const scanEl = document.getElementById('garanti-scan-input');
-            if (scanEl) scanEl.focus();
-          }
-        }, 25);
+        let targetEl = nextCaseId ? document.getElementById(`gar-new-ind-${nextCaseId}`) : null;
+        if (!targetEl) {
+          const allIndInputs = Array.from(document.querySelectorAll('#garanti-table-tbody input[id^="gar-new-ind-"]'));
+          targetEl = allIndInputs.find(el => !el.value.trim()) || allIndInputs[0] || null;
+        }
+        if (targetEl) {
+          targetEl.focus();
+          targetEl.select?.();
+        } else {
+          const scanEl = document.getElementById('garanti-scan-input');
+          if (scanEl) scanEl.focus();
+        }
       }
     }
 
