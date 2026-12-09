@@ -35,7 +35,9 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   - **Ej påbörjad** – standardstatus.  
   - **Planerad** – inplanerad för licensförlängning (ligger kvar under bevakning).  
   - **Påbörjad** – licensförlängning pågår (ligger kvar under bevakning).  
-  - **Klar** – licensförlängning genomförd (flyttas ur *Passerat 3 år* / *Snart dags* till *Klar*, men syns fortfarande i *Alla / Hela listan* och kan ändras tillbaka till *Planerad* eller *Påbörjad* vid behov).
+  - **Klar (90526 + nytt ID)** – licensförlängning klar med omregistrering till artikel `90526` (`Licensförlängning Evondos`), nytt individnummer `<ÅÅ><Serienr>` och tomt serienummer.  
+  - **Klar (behåll ID)** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`.  
+  Båda Klar-statusarna flyttas till vyn *Klar*, kommer med i *Exportera klara* och kan ändras tillbaka till *Planerad* eller *Påbörjad* när som helst.
 
 - **Individstatus**  
   Maskinens driftstatus i Crystal-rapporten (t.ex. `Uthyrd`, `Individen finns på lager`, `Skrotad`).

@@ -11,8 +11,13 @@
     { id: 'ej_paborjad', label: 'Ej påbörjad', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600' },
     { id: 'planerad', label: 'Planerad', cls: 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40' },
     { id: 'paborjad', label: 'Påbörjad', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40' },
-    { id: 'klar', label: 'Klar', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' }
+    { id: 'klar', label: 'Klar (90526 + nytt ID)', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' },
+    { id: 'klar_behall', label: 'Klar (behåll ID)', cls: 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border-teal-500/40' }
   ];
+
+  function isKlarStatus(id) {
+    return id === 'klar' || id === 'klar_behall';
+  }
 
   const RENEWAL_ARTICLE = '90526';
   const RENEWAL_BENAMNING = 'Licensförlängning Evondos';
@@ -278,6 +283,7 @@
     const updatedAt = track.updatedAt || '';
 
     const refDate = todayDate instanceof Date ? todayDate : getTodayLocal();
+    const isKlar = isKlarStatus(workStatus);
     const isRenewed = workStatus === 'klar';
     let klarYear = '';
     let individ = origIndivid;
@@ -291,7 +297,11 @@
         || (updatedAt && /^\d{4}/.test(updatedAt) ? updatedAt.slice(2, 4) : String(refDate.getFullYear()).slice(-2));
       artikel = RENEWAL_ARTICLE;
       benamning = RENEWAL_BENAMNING;
-      if (origSerienr) {
+      if (origArtikel === RENEWAL_ARTICLE) {
+        // Redan omregistrerad i Crystal-filen – dubblera inte årsprefix
+        individ = origIndivid;
+        serienr = '';
+      } else if (origSerienr) {
         individ = `${klarYear}${origSerienr}`;
         serienr = '';
       } else {
@@ -309,7 +319,7 @@
     const isHalfScrapped = hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
 
     let bucket = 'ok';
-    if (workStatus === 'klar') {
+    if (isKlar) {
       bucket = 'klar';
     } else if (diffDays !== null && diffDays <= 0) {
       bucket = 'overdue';
@@ -553,18 +563,26 @@
 
           <div id="ev-dropzone" class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/80 dark:bg-slate-900/60 p-10 text-center transition">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-klar-import-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleKlarImportInput(event)" />
             <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-2xl mb-3">
               <i class="fa-solid fa-file-excel"></i>
             </div>
             <div class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Dra och släpp din Crystal-fil här, eller klicka för att välja</div>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
-              Rensar automatiskt bort Crystal-gap, tomrader och upprepade sidrubriker. Beräknar 3-årsdatum för alla maskiner (83322 &amp; 87613) och samlar alla skrotningskoder.
+              Rensar automatiskt bort tomrader och sidrubriker, beräknar 3-årsdatum för alla maskiner (83322 &amp; 87613) och matchar automatiskt in dina sparade/importerade klarmarkeringar.
             </p>
-            <button type="button" onclick="document.getElementById('ev-file-input').click()"
-              class="mt-5 h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-2">
-              <i class="fa-solid fa-upload"></i>
-              <span>Importera Crystal-fil (.xlsx / .xls)</span>
-            </button>
+            <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button type="button" onclick="document.getElementById('ev-file-input').click()"
+                class="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-2">
+                <i class="fa-solid fa-upload"></i>
+                <span>Importera Crystal-fil (.xlsx / .xls)</span>
+              </button>
+              <button type="button" onclick="document.getElementById('ev-klar-import-input').click()"
+                class="h-10 px-4 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 text-xs font-bold transition inline-flex items-center gap-2">
+                <i class="fa-solid fa-file-import text-emerald-400"></i>
+                <span>Importera klarmarkerade</span>
+              </button>
+            </div>
           </div>
         </div>
       `;
@@ -594,7 +612,7 @@
       if (!x.dueMonth) return;
       if (!byMonth[x.dueMonth]) byMonth[x.dueMonth] = { total: 0, remaining: 0 };
       byMonth[x.dueMonth].total++;
-      if (x.workStatus !== 'klar') byMonth[x.dueMonth].remaining++;
+      if (!isKlarStatus(x.workStatus)) byMonth[x.dueMonth].remaining++;
     });
     const months = Object.keys(byMonth).sort();
 
@@ -695,15 +713,29 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-klar-import-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleKlarImportInput(event)" />
             <button type="button" onclick="document.getElementById('ev-file-input').click()"
               class="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-1.5">
               <i class="fa-solid fa-file-excel"></i>
               <span>Importera Crystal-fil</span>
             </button>
+            <button type="button" onclick="document.getElementById('ev-klar-import-input').click()"
+              class="h-9 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-100 border border-slate-300 dark:border-slate-600 text-xs font-bold transition inline-flex items-center gap-1.5"
+              title="Importera en tidigare exporterad lista med klarmarkerade rader så de matchas mot din Crystal-fil">
+              <i class="fa-solid fa-file-import text-emerald-400"></i>
+              <span>Importera klara</span>
+            </button>
+            <button type="button" onclick="window.portalEvondosLicens.openKlarExportPreview()"
+              ${cntKlar === 0 ? 'disabled' : ''}
+              class="h-9 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 text-xs font-bold transition inline-flex items-center gap-1.5"
+              title="Exportera enbart klarmarkerade rader till egen Excel-fil (kan importeras igen vid ny Crystal-fil)">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>Exportera klara (${cntKlar})</span>
+            </button>
             <button type="button" onclick="window.portalEvondosLicens.openExportPreview()"
               class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/25 transition inline-flex items-center gap-1.5">
               <i class="fa-solid fa-download"></i>
-              <span>Exportera</span>
+              <span>Exportera alla</span>
             </button>
             <button type="button" onclick="window.portalEvondosLicens.clearImport()"
               class="h-9 w-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 flex items-center justify-center transition" title="Rensa importerad lista (behåller sparade statusar)">
@@ -921,7 +953,7 @@
               ${visibleRows.length ? visibleRows.map(x => {
                 const wsDef = getWorkStatusDef(x.workStatus);
                 let licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500">Saknar datum</span>';
-                if (x.workStatus === 'klar') {
+                if (x.bucket === 'klar') {
                   licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">✅ Klar</span>';
                 } else if (x.diffDays !== null && x.diffDays <= 0) {
                   licBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30 tabular-nums">🔴 ${Math.abs(x.diffDays)} dgr över</span>`;
@@ -1084,7 +1116,172 @@
     reader.readAsArrayBuffer(file);
   }
 
-  function buildExportSheets(all, leadDays) {
+  function parseKlarImportAoa(aoa, todayDate) {
+    if (!Array.isArray(aoa) || !aoa.length) return { entries: [], count: 0 };
+
+    let headerIdx = -1;
+    let headers = [];
+    for (let i = 0; i < Math.min(aoa.length, 30); i++) {
+      const norm = (aoa[i] || []).map(normalizeHeader);
+      const hasIndivid = norm.some(h => h === 'individ' || h === 'individnr' || h === 'nytt individnr');
+      const hasFd = norm.some(h => h.includes('individnr'));
+      if (hasIndivid || hasFd) {
+        headerIdx = i;
+        headers = norm;
+        break;
+      }
+    }
+    if (headerIdx === -1) return { entries: [], count: 0 };
+
+    const findCol = predicates => {
+      for (const pred of predicates) {
+        const idx = headers.findIndex(pred);
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+
+    const idxIndivid = findCol([h => h === 'individ', h => h === 'individnr', h => h === 'nytt individnr']);
+    const idxFdIndivid = findCol([h => h === 'f.d. individnr', h => h === 'fd individnr', h => h.includes('gammalt individ'), h => h.includes('ursprungligt individ')]);
+    const idxArtikel = findCol([h => h === 'artikel', h => h === 'artnr', h => h === 'artikelnr']);
+    const idxSerienr = findCol([h => h === 'serienr', h => h === 'serienummer']);
+    const idxStatus = findCol([h => h === 'licensstatus', h => h === 'arbetsstatus', h => h === 'status']);
+    const idxNote = findCol([h => h === 'notering', h => h === 'anteckning', h => h === 'kommentar']);
+
+    const refDate = todayDate instanceof Date ? todayDate : getTodayLocal();
+    const todayIso = toIsoDate(refDate);
+    const defaultYY = String(refDate.getFullYear()).slice(-2);
+
+    const entries = [];
+    for (let r = headerIdx + 1; r < aoa.length; r++) {
+      const row = aoa[r];
+      if (!Array.isArray(row)) continue;
+      const cell = idx => (idx >= 0 && row[idx] !== undefined && row[idx] !== null ? String(row[idx]).trim() : '');
+
+      const individ = cell(idxIndivid);
+      const fdIndivid = cell(idxFdIndivid);
+      const artikel = cell(idxArtikel);
+      const serienr = cell(idxSerienr);
+      const statusRaw = cell(idxStatus).toLowerCase();
+      const note = cell(idxNote);
+
+      if (!individ && !fdIndivid && !serienr) continue;
+      if (normalizeHeader(individ) === 'individ') continue;
+
+      // Om filen råkar innehålla ej-klara rader (t.ex. hela arbetsboken), hoppa över dem som inte är Klar
+      if (statusRaw && !statusRaw.includes('klar')) continue;
+
+      const isBehallExplicit = statusRaw.includes('behåll') || statusRaw.includes('behall');
+      const isTransformed = !isBehallExplicit && (
+        statusRaw.includes('90526')
+        || artikel === RENEWAL_ARTICLE
+        || (fdIndivid && individ && fdIndivid !== individ)
+      );
+
+      if (isTransformed) {
+        const primaryKey = fdIndivid || individ;
+        let klarYear = defaultYY;
+        let recoveredSerienr = serienr;
+        const m = individ.match(/^(\d{2})([A-Za-z][A-Za-z0-9_-]*)$/);
+        if (m) {
+          klarYear = m[1];
+          if (!recoveredSerienr) recoveredSerienr = m[2];
+        } else if (fdIndivid && individ && individ !== fdIndivid && /^\d{2}.+/.test(individ)) {
+          klarYear = individ.slice(0, 2);
+          if (!recoveredSerienr) recoveredSerienr = individ.slice(2);
+        }
+
+        entries.push({
+          primaryKey,
+          origSerienr: recoveredSerienr,
+          renewedIndivid: individ !== primaryKey ? individ : '',
+          trackingEntry: {
+            status: 'klar',
+            klarYear,
+            note,
+            updatedAt: todayIso
+          }
+        });
+      } else {
+        const primaryKey = individ || fdIndivid;
+        entries.push({
+          primaryKey,
+          origSerienr: serienr,
+          renewedIndivid: '',
+          trackingEntry: {
+            status: 'klar_behall',
+            note,
+            updatedAt: todayIso
+          }
+        });
+      }
+    }
+
+    return { entries, count: entries.length };
+  }
+
+  function applyKlarImportEntries(entries) {
+    let applied = 0;
+    entries.forEach(item => {
+      if (item.primaryKey) {
+        state.tracking[item.primaryKey] = { ...item.trackingEntry };
+        applied++;
+      }
+      if (item.origSerienr) {
+        state.tracking[`SER:${item.origSerienr}`] = { ...item.trackingEntry };
+      }
+      if (item.renewedIndivid && item.renewedIndivid !== item.primaryKey) {
+        // Om en ny Crystal-fil redan har det nya individnumret (t.ex. 26PP018995), matcha som klar utan dubbelt prefix
+        state.tracking[item.renewedIndivid] = {
+          status: 'klar_behall',
+          note: item.trackingEntry.note || '',
+          updatedAt: item.trackingEntry.updatedAt
+        };
+      }
+    });
+    saveTracking();
+    const matchedInCurrent = state.records.length
+      ? getEnrichedAll().filter(x => x.bucket === 'klar').length
+      : 0;
+    return { applied, matchedInCurrent };
+  }
+
+  function readKlarImportFile(file) {
+    if (!file) return;
+    if (typeof window.XLSX === 'undefined') {
+      if (typeof window.showToast === 'function') window.showToast('Excel-biblioteket (XLSX) saknas.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = window.XLSX.read(data, { type: 'array' });
+        const klarSheetName = wb.SheetNames.find(n => n.toLowerCase().includes('klar')) || wb.SheetNames[0];
+        const sheet = wb.Sheets[klarSheetName];
+        const aoa = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const { entries, count } = parseKlarImportAoa(aoa);
+        if (!count) {
+          if (typeof window.showToast === 'function') window.showToast('Hittade inga klarmarkerade rader i filen.');
+          return;
+        }
+        const { matchedInCurrent } = applyKlarImportEntries(entries);
+        render();
+        if (typeof window.showToast === 'function') {
+          if (state.records.length) {
+            window.showToast(`Importerade ${count} klarmarkerade rader (${matchedInCurrent} klara i din aktuella lista)!`);
+          } else {
+            window.showToast(`Importerade ${count} klarmarkerade rader – matchas automatiskt när du laddar din Crystal-fil!`);
+          }
+        }
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa klarmarkeringsfilen: ' + (err?.message || 'Okänt fel'));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function buildExportSheets(all, leadDays, onlyKlar) {
     const headers = [
       '3-årsstatus',
       'Licensstatus',
@@ -1121,12 +1318,16 @@
       x.note
     ];
 
-    const colWidths = [16, 14, 18, 15, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
+    const colWidths = [16, 22, 18, 15, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
+
+    const klar = all.filter(x => x.bucket === 'klar');
+    if (onlyKlar) {
+      return klar.length ? [{ name: 'Klar (Förlängda)', headers, rows: klar.map(toRow), colWidths }] : [];
+    }
 
     const overdue = all.filter(x => x.bucket === 'overdue');
     const soon = all.filter(x => x.bucket === 'soon');
     const inProg = all.filter(x => x.workStatus === 'planerad' || x.workStatus === 'paborjad');
-    const klar = all.filter(x => x.bucket === 'klar');
     const scrap = all.filter(x => x.hasScrapCode);
 
     const sheets = [];
@@ -1157,6 +1358,12 @@
     handleFileInput(event) {
       const file = event?.target?.files?.[0];
       if (file) readUploadedFile(file);
+      if (event?.target) event.target.value = '';
+    },
+
+    handleKlarImportInput(event) {
+      const file = event?.target?.files?.[0];
+      if (file) readKlarImportFile(file);
       if (event?.target) event.target.value = '';
     },
 
@@ -1242,9 +1449,9 @@
     setWorkStatusFilter(val) {
       state.workStatusFilter = val;
       // Förhindra krockar mellan Licensstatus-dropdown och nuvarande vykort
-      if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'in_progress')) {
+      if (isKlarStatus(val) && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'in_progress')) {
         state.activeTab = 'all';
-      } else if (val !== 'all' && val !== 'klar' && state.activeTab === 'klar') {
+      } else if (val !== 'all' && !isKlarStatus(val) && state.activeTab === 'klar') {
         state.activeTab = 'all';
       } else if (val === 'ej_paborjad' && state.activeTab === 'in_progress') {
         state.activeTab = 'all';
@@ -1308,7 +1515,7 @@
     setRowWorkStatus(key, origSerienr, newStatus) {
       if (!WORK_STATUSES.some(s => s.id === newStatus)) return;
       const existing = state.tracking[key] || (origSerienr ? state.tracking[`SER:${origSerienr}`] : null) || {};
-      const wasKlar = existing.status === 'klar';
+      const wasTransformedKlar = existing.status === 'klar';
       const today = getTodayLocal();
       const entry = {
         ...existing,
@@ -1318,7 +1525,7 @@
 
       if (newStatus === 'klar') {
         // Lås årets 2-siffriga prefix vid klarmarkering (t.ex. '26' år 2026, '27' år 2027)
-        entry.klarYear = wasKlar && existing.klarYear ? existing.klarYear : String(today.getFullYear()).slice(-2);
+        entry.klarYear = wasTransformedKlar && existing.klarYear ? existing.klarYear : String(today.getFullYear()).slice(-2);
       } else {
         delete entry.klarYear;
       }
@@ -1329,13 +1536,15 @@
       render();
 
       if (typeof window.showToast === 'function') {
-        if (newStatus === 'klar' && !wasKlar) {
+        if (newStatus === 'klar' && !wasTransformedKlar) {
           if (origSerienr) {
             window.showToast(`Klarmarkerad: ${key} → ${entry.klarYear}${origSerienr} (art. ${RENEWAL_ARTICLE})`);
           } else {
             window.showToast(`OBS: Saknar serienummer – behöll individnr ${key}, ändrade artikel till ${RENEWAL_ARTICLE}.`);
           }
-        } else if (wasKlar && newStatus !== 'klar') {
+        } else if (newStatus === 'klar_behall') {
+          window.showToast(`Klarmarkerad med oförändrat individnr (${key}).`);
+        } else if (wasTransformedKlar && newStatus !== 'klar') {
           window.showToast(`Återställde ursprungligt individnr och artikel för ${key}.`);
         }
       }
@@ -1362,10 +1571,35 @@
       }
     },
 
+    openKlarExportPreview() {
+      const all = getEnrichedAll();
+      const sheets = buildExportSheets(all, state.leadDays, true);
+      if (!sheets.length) {
+        if (typeof window.showToast === 'function') window.showToast('Inga klarmarkerade rader att exportera ännu.');
+        return;
+      }
+      const outName = `Evondos_Klara_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+      if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+        window.portalExportPreview.open({
+          title: 'Förhandsvisning – Endast klarmarkerade (Evondos Licens)',
+          fileName: outName,
+          sheets
+        });
+      } else if (typeof window.XLSX !== 'undefined') {
+        const wb = window.XLSX.utils.book_new();
+        sheets.forEach(s => {
+          const ws = window.XLSX.utils.aoa_to_sheet([s.headers, ...s.rows]);
+          window.XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+        });
+        window.XLSX.writeFile(wb, outName);
+      }
+    },
+
     openExportPreview() {
       const all = getEnrichedAll();
       if (!all.length) return;
-      const sheets = buildExportSheets(all, state.leadDays);
+      const sheets = buildExportSheets(all, state.leadDays, false);
       const outName = `Evondos_Licens_${new Date().toISOString().slice(0, 10)}.xlsx`;
 
       if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
@@ -1421,6 +1655,8 @@
       addYearsIso,
       parseCurrency,
       parseCrystalAoa,
+      parseKlarImportAoa,
+      applyKlarImportEntries,
       enrichRecord,
       buildExportSheets,
       getFiltered,
