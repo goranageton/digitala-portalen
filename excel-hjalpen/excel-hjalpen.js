@@ -425,6 +425,7 @@
     const cleanActive = state.activeSubTab === 'clean';
     const formulasActive = state.activeSubTab === 'formulas';
     const aiActive = state.activeSubTab === 'ai';
+    const analyzeActive = state.activeSubTab === 'analyze';
 
     const btnBase = 'h-9 px-3.5 rounded-xl text-xs sm:text-[13px] font-semibold transition flex items-center gap-2';
     const btnOn = 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30';
@@ -432,7 +433,7 @@
 
     root.innerHTML = `
       <div class="bg-white dark:bg-slate-800/95 p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-5">
-        <!-- Rubrik + 3 underflikar -->
+        <!-- Rubrik + 4 underflikar -->
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-700 pb-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/25 shrink-0">
@@ -440,7 +441,7 @@
             </div>
             <div>
               <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Excel-hjälpen</h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Tvätta rörig mejltext för Excel, kopiera svenska formler och fråga din AI Excel-expert.</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Tvätta mejltext, kopiera svenska formler, fråga AI-experten och analysera Excel-filer för Lager, Rekond, Inköp &amp; Statistik.</p>
             </div>
           </div>
 
@@ -458,18 +459,24 @@
               <i class="fa-solid fa-robot ${aiActive ? 'text-emerald-300' : 'text-emerald-400'}"></i>
               <span>AI Excel-expert</span>
             </button>
+            <button type="button" onclick="window.portalExcelHjalpen.setSubTab('analyze')" class="${btnBase} ${analyzeActive ? btnOn : btnOff}">
+              <i class="fa-solid fa-chart-line ${analyzeActive ? 'text-sky-300' : 'text-sky-400'}"></i>
+              <span>Analysera fil</span>
+            </button>
           </div>
         </div>
 
         <div id="eh-subview-clean" class="${cleanActive ? '' : 'hidden'}"></div>
         <div id="eh-subview-formulas" class="${formulasActive ? '' : 'hidden'}"></div>
         <div id="eh-subview-ai" class="${aiActive ? '' : 'hidden'}"></div>
+        <div id="eh-subview-analyze" class="${analyzeActive ? '' : 'hidden'}"></div>
       </div>
     `;
 
     if (cleanActive) renderCleanTab();
     if (formulasActive) renderFormulasTab();
     if (aiActive) renderAiTab();
+    if (analyzeActive) window.portalExcelAnalyzer?.render();
   }
 
   // ==================== FLIK 1: TVÄTTA TEXT ====================
@@ -1207,14 +1214,14 @@
     },
 
     setSubTab(tab) {
-      if (tab !== 'clean' && tab !== 'formulas' && tab !== 'ai') return;
+      if (tab !== 'clean' && tab !== 'formulas' && tab !== 'ai' && tab !== 'analyze') return;
       state.activeSubTab = tab;
       renderShell();
       if (tab === 'formulas') {
         setTimeout(() => document.getElementById('eh-formula-search')?.focus(), 40);
       } else if (tab === 'ai') {
         setTimeout(() => document.getElementById('eh-ai-prompt')?.focus(), 40);
-      } else {
+      } else if (tab === 'clean') {
         setTimeout(() => document.getElementById('eh-clean-input')?.focus(), 40);
       }
     },

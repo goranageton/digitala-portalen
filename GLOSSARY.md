@@ -22,3 +22,12 @@ Den referenscell (t.ex. `A1` eller `A2`) som ett formelkort utgår ifrån. När 
 
 ## AI Excel-expert
 En inbyggd frågeruta i **Excel-hjälpen** som svarar på Excel-frågor med strikt svenska funktionsnamn och semikolon (`;`), driven av användarens egen API-nyckel som enbart lagras lokalt.
+
+## Filanalys
+Granskning av en uppladdad Excel- eller CSV-fil i **Excel-hjälpen** som kombinerar 100 % lokal felkontroll i webbläsaren med AI-expertförslag på struktur, klarhet och nyckeltal.
+
+## Fokusområde
+Det verksamhetsperspektiv (**Auto**, **Lager**, **Rekond**, **Inköp** eller **Statistik**) som styr vilka fel, nyckeltal och strukturförbättringar filanalysen prioriterar.
+
+## Snabbåtgärd
+En förhandsvisningsbar 1-klicks-ändring (t.ex. rensa tomrader, ta bort dubbletter, ena stavning eller skapa ett statistikblad) som kan appliceras och ångras innan export utan att någonsin ändra `Artnr` eller `Benämning`.
