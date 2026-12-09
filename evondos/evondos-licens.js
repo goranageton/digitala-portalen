@@ -336,7 +336,8 @@
     records: Array.isArray(savedData?.records) ? savedData.records : [],
     tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
     leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
-    activeTab: 'overdue', // 'overdue' | 'soon' | 'ok' | 'klar' | 'scrap' | 'all'
+    activeTab: 'overdue', // 'overdue' | 'soon' | 'in_progress' | 'klar' | 'scrap' | 'anomalies' | 'all'
+    showMonthPanel: false,
     selectedScrap: 'ALL_SCRAP',
     onlyHalfScrapped: false,
     monthFilter: '',
@@ -376,8 +377,9 @@
     return all.filter(x => {
       if (state.activeTab === 'overdue' && x.bucket !== 'overdue') return false;
       if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
-      if (state.activeTab === 'ok' && x.bucket !== 'ok') return false;
+      if (state.activeTab === 'in_progress' && !(x.workStatus === 'planerad' || x.workStatus === 'paborjad')) return false;
       if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
+      if (state.activeTab === 'anomalies' && !x.isHalfScrapped) return false;
       if (state.activeTab === 'scrap') {
         if (!x.hasScrapCode) return false;
         if (state.selectedScrap !== 'ALL_SCRAP' && x.skrotningskod !== state.selectedScrap) return false;
@@ -411,6 +413,73 @@
       if (b.diffDays === null) return -1;
       return a.diffDays - b.diffDays;
     });
+  }
+
+  function getActiveFilterBadges() {
+    const badges = [];
+    if (state.monthFilter) {
+      badges.push({
+        label: `Månad: ${state.monthFilter}`,
+        clearJs: "window.portalEvondosLicens.setMonthFilter('')"
+      });
+    }
+    if (state.artFilter !== 'all') {
+      const artSuffix = state.artFilter === '83322' ? ' (E300)' : state.artFilter === '87613' ? ' (Anna)' : '';
+      badges.push({
+        label: `Artikel: ${state.artFilter}${artSuffix}`,
+        clearJs: "window.portalEvondosLicens.setArtFilter('all')"
+      });
+    }
+    if (state.individStatusFilter !== 'all') {
+      badges.push({
+        label: `Individstatus: ${state.individStatusFilter}`,
+        clearJs: "window.portalEvondosLicens.setIndividStatusFilter('all')"
+      });
+    }
+    if (state.workStatusFilter !== 'all') {
+      badges.push({
+        label: `Licensstatus: ${getWorkStatusDef(state.workStatusFilter).label}`,
+        clearJs: "window.portalEvondosLicens.setWorkStatusFilter('all')"
+      });
+    }
+    if (state.activeTab === 'scrap' && state.selectedScrap !== 'ALL_SCRAP') {
+      badges.push({
+        label: `Skrotningskod: ${state.selectedScrap}`,
+        clearJs: "window.portalEvondosLicens.setScrapFilter('ALL_SCRAP')"
+      });
+    }
+    if (state.activeTab === 'scrap' && state.onlyHalfScrapped) {
+      badges.push({
+        label: 'Bara avvikelser',
+        clearJs: 'window.portalEvondosLicens.setOnlyHalfScrapped(false)'
+      });
+    }
+    if (state.searchQuery.trim()) {
+      badges.push({
+        label: `Sök: "${state.searchQuery.trim()}"`,
+        clearJs: "window.portalEvondosLicens.setSearch('')"
+      });
+    }
+    return badges;
+  }
+
+  function getViewMeta() {
+    switch (state.activeTab) {
+      case 'overdue':
+        return { title: 'Passerat 3 år', desc: 'Maskiner vars 3-årsgräns har passerats och som inte är markerade som Klar.' };
+      case 'soon':
+        return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Maskiner som når 3-årsgränsen inom vald framförhållning.' };
+      case 'in_progress':
+        return { title: 'Planerad / Påbörjad', desc: 'Maskiner där licensförlängning är planerad eller påbörjad.' };
+      case 'klar':
+        return { title: 'Klar (Förlängda)', desc: 'Maskiner markerade som Klar. Du kan ändra tillbaka status när som helst.' };
+      case 'scrap':
+        return { title: 'Skrotningskoder', desc: 'Alla maskiner med registrerad skrotningskod – filtrera per kod nedan.' };
+      case 'anomalies':
+        return { title: 'Avvikelser (Kontrollera)', desc: 'Maskiner med skrotningskod som inte står som Skrotad eller har Restvärde > 0 kr.' };
+      default:
+        return { title: 'Alla / Hela listan', desc: 'Samtliga maskiner i Crystal-rapporten (inkl. skrotade och klara).' };
+    }
   }
 
   // ==================== RENDERING ====================
@@ -458,11 +527,12 @@
     }
 
     const today = getTodayLocal();
+    const todayYm = toIsoDate(today).slice(0, 7);
     const cutoff = new Date(today.getTime() + state.leadDays * 86400000);
+    const cutoffYm = toIsoDate(cutoff).slice(0, 7);
 
     const cntOverdue = all.filter(x => x.bucket === 'overdue').length;
     const cntSoon = all.filter(x => x.bucket === 'soon').length;
-    const cntOk = all.filter(x => x.bucket === 'ok').length;
     const cntKlar = all.filter(x => x.bucket === 'klar').length;
     const cntInProgress = all.filter(x => x.workStatus === 'planerad' || x.workStatus === 'paborjad').length;
     const cntScrap = all.filter(x => x.hasScrapCode).length;
@@ -472,7 +542,7 @@
     const uniqueArts = Array.from(new Set(all.map(x => x.artikel).filter(Boolean))).sort();
     const uniqueIndStatus = Array.from(new Set(all.map(x => x.individstatus).filter(Boolean))).sort();
 
-    // Månadsprognos (räknar ej-klara maskiner per YYYY-MM så du ser kommande arbetsbelastning)
+    // Månadsprognos per YYYY-MM
     const byMonth = {};
     all.forEach(x => {
       if (!x.dueMonth) return;
@@ -485,6 +555,8 @@
     // Filtrera + sidindela
     const filtered = getFiltered(all);
     const totalRestvarde = filtered.reduce((sum, x) => sum + (x.restvarde || 0), 0);
+    const activeBadges = getActiveFilterBadges();
+    const viewMeta = getViewMeta();
 
     const pag = (window.portalPagination && typeof window.portalPagination.paginate === 'function')
       ? window.portalPagination.paginate(filtered, state.currentPage, state.pageSize)
@@ -505,6 +577,79 @@
       scrapCounts[x.skrotningskod] = (scrapCounts[x.skrotningskod] || 0) + 1;
     });
 
+    const viewCards = [
+      {
+        id: 'overdue',
+        icon: '🔴',
+        title: 'Passerat 3 år',
+        count: cntOverdue,
+        sub: 'Förläng nu',
+        activeCls: 'border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-rose-500/60',
+        numCls: 'text-rose-500 dark:text-rose-400'
+      },
+      {
+        id: 'soon',
+        icon: '🟡',
+        title: 'Snart dags',
+        count: cntSoon,
+        sub: `Inom ${state.leadDays} dgr`,
+        activeCls: 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-amber-500/60',
+        numCls: 'text-amber-500 dark:text-amber-400'
+      },
+      {
+        id: 'in_progress',
+        icon: '🔵',
+        title: 'Pågår / Planerad',
+        count: cntInProgress,
+        sub: 'Under arbete',
+        activeCls: 'border-sky-500 bg-sky-500/15 ring-1 ring-sky-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-sky-500/60',
+        numCls: 'text-sky-500 dark:text-sky-400'
+      },
+      {
+        id: 'klar',
+        icon: '🟢',
+        title: 'Klar',
+        count: cntKlar,
+        sub: 'Förlängda',
+        activeCls: 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60',
+        numCls: 'text-emerald-500 dark:text-emerald-400'
+      },
+      {
+        id: 'scrap',
+        icon: '🗂️',
+        title: 'Skrotningskoder',
+        count: cntScrap,
+        sub: 'Med skrotkod',
+        activeCls: 'border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-indigo-500/60',
+        numCls: 'text-slate-900 dark:text-white'
+      },
+      {
+        id: 'anomalies',
+        icon: '⚠️',
+        title: 'Avvikelser',
+        count: cntHalfScrapped,
+        sub: 'Ej skrotad / Rest > 0',
+        activeCls: 'border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/50',
+        idleCls: cntHalfScrapped > 0 ? 'border-amber-500/50 hover:border-amber-400' : 'border-slate-200 dark:border-slate-700/80 hover:border-amber-400',
+        numCls: cntHalfScrapped > 0 ? 'text-amber-500 dark:text-amber-300' : 'text-emerald-400'
+      },
+      {
+        id: 'all',
+        icon: '📋',
+        title: 'Alla maskiner',
+        count: all.length,
+        sub: 'Hela listan',
+        activeCls: 'border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-indigo-400',
+        numCls: 'text-slate-900 dark:text-white'
+      }
+    ];
+
     root.innerHTML = `
       <div class="bg-white dark:bg-slate-800/95 p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-4">
         <!-- Topprad: Titel + Import/Export -->
@@ -517,7 +662,7 @@
               <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">Evondos Licens (3-årsbevakning)</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Fil: <strong class="text-slate-700 dark:text-slate-200">${esc(state.fileName)}</strong>
-                ${state.skippedGapRows ? ` • <span class="text-emerald-500 dark:text-emerald-400">${state.skippedGapRows} Crystal-gap/rubrikrader bortrensade</span>` : ''}
+                ${state.skippedGapRows ? ` • <span class="text-emerald-500 dark:text-emerald-400">${state.skippedGapRows} Crystal-gap bortrensade</span>` : ''}
                 ${state.importedAt ? ` • Importerad ${esc(state.importedAt)}` : ''}
               </p>
             </div>
@@ -542,158 +687,181 @@
           </div>
         </div>
 
-        <!-- KPI-översikt -->
-        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
-          <button type="button" onclick="window.portalEvondosLicens.setTab('overdue')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'overdue' ? 'border-rose-500/70 ring-1 ring-rose-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-rose-500/60 transition">
-            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🔴 Passerat 3 år</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums text-rose-500 dark:text-rose-400 mt-0.5">${cntOverdue} st</div>
-          </button>
-          <button type="button" onclick="window.portalEvondosLicens.setTab('soon')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'soon' ? 'border-amber-500/70 ring-1 ring-amber-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-amber-500/60 transition">
-            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🟡 Snart dags (${state.leadDays} dgr)</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums text-amber-500 dark:text-amber-400 mt-0.5">${cntSoon} st</div>
-          </button>
-          <button type="button" onclick="window.portalEvondosLicens.filterByWorkInProgress()" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3 hover:border-sky-500/60 transition">
-            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">📋 Planerad / Påbörjad</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums text-sky-500 dark:text-sky-400 mt-0.5">${cntInProgress} st</div>
-          </button>
-          <button type="button" onclick="window.portalEvondosLicens.setTab('klar')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'klar' ? 'border-emerald-500/70 ring-1 ring-emerald-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-emerald-500/60 transition">
-            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">✅ Klar (Förlängda)</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums text-emerald-500 dark:text-emerald-400 mt-0.5">${cntKlar} st</div>
-          </button>
-          <button type="button" onclick="window.portalEvondosLicens.setTab('scrap')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'scrap' ? 'border-indigo-500/70 ring-1 ring-indigo-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-indigo-500/60 transition">
-            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🗂️ Skrotningskoder</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">${cntScrap} st</div>
-          </button>
-          <button type="button" onclick="window.portalEvondosLicens.openHalfScrapped()" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${cntHalfScrapped > 0 ? 'border-amber-500/50' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-amber-400 transition">
-            <div class="text-[11px] font-semibold text-amber-500 dark:text-amber-400">⚠️ Avvikelser (Rest &gt; 0)</div>
-            <div class="text-lg font-extrabold font-mono tabular-nums ${cntHalfScrapped > 0 ? 'text-amber-500 dark:text-amber-300' : 'text-emerald-400'} mt-0.5">${cntHalfScrapped} st</div>
-          </button>
+        <!-- LAGER 1: ENDA VY-RADEN (Kort = flikar, inga dubbla knappar!) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+          ${viewCards.map(c => {
+            const isActive = state.activeTab === c.id;
+            return `
+              <button type="button" onclick="window.portalEvondosLicens.setTab('${c.id}')"
+                class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border p-3 transition ${isActive ? c.activeCls : c.idleCls}">
+                <div class="flex items-center justify-between gap-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                  <span class="truncate">${c.icon} ${c.title}</span>
+                </div>
+                <div class="text-lg font-extrabold font-mono tabular-nums mt-0.5 ${c.numCls}">${c.count} st</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">${c.sub}</div>
+              </button>
+            `;
+          }).join('')}
         </div>
 
-        <!-- Framförhållning -->
-        <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-              <i class="fa-solid fa-clock text-amber-400"></i>
-              <span>Framförhållning:</span>
-            </span>
-            <div class="flex flex-wrap items-center gap-1">
+        <!-- LAGER 2: SAMLAD FILTER- OCH FRAMFÖRHÅLLNINGSPANEL -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 space-y-3">
+          <!-- Rad A: Framförhållning + Fällbar Månadsprognos-knapp -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 mr-1">
+                <i class="fa-solid fa-clock text-amber-400"></i>
+                <span>Framförhållning:</span>
+              </span>
               ${LEAD_PRESETS.map(p => `
                 <button type="button" onclick="window.portalEvondosLicens.setLeadDays(${p.days})"
-                  class="h-8 px-3 rounded-xl text-xs font-semibold border transition ${state.leadDays === p.days
+                  class="h-7 px-2.5 rounded-lg text-xs font-semibold border transition ${state.leadDays === p.days
                     ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
                     : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
                   ${p.label}
                 </button>
               `).join('')}
-            </div>
-            <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 ml-1">
-              <span>Eget antal dgr:</span>
-              <input type="number" min="1" max="1095" value="${state.leadDays}"
-                onchange="window.portalEvondosLicens.setLeadDays(this.value)"
-                class="w-16 h-8 px-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-mono font-bold text-center text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
-            </label>
-          </div>
-          <div class="text-xs text-slate-500 dark:text-slate-400">
-            Markerar 3-årsgräns senast <strong class="font-mono text-slate-800 dark:text-white">${toIsoDate(cutoff)}</strong>
-          </div>
-        </div>
-
-        <!-- Månadsprognos -->
-        ${months.length ? `
-          <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                <i class="fa-solid fa-calendar-days text-sky-400"></i>
-                <span>Månadsprognos – 3-årsgräns per månad (klicka för att filtrera)</span>
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 ml-1">
+                <span>Eget:</span>
+                <input type="number" min="1" max="1095" value="${state.leadDays}"
+                  onchange="window.portalEvondosLicens.setLeadDays(this.value)"
+                  class="w-16 h-7 px-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-mono font-bold text-center text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                <span>dgr</span>
+              </label>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 hidden lg:inline ml-1">
+                (t.o.m. <strong class="font-mono text-slate-700 dark:text-slate-200">${toIsoDate(cutoff)}</strong>)
               </span>
-              ${state.monthFilter ? `
-                <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('')" class="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition">
-                  Rensa månadsfilter (${esc(state.monthFilter)}) ×
-                </button>
-              ` : ''}
             </div>
-            <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
-              ${months.map(m => {
-                const active = state.monthFilter === m;
-                const info = byMonth[m];
-                const isPast = m <= toIsoDate(today).slice(0, 7);
-                return `
-                  <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('${m}')"
-                    class="px-2.5 py-1 rounded-xl text-xs font-mono border transition ${active
-                      ? 'bg-indigo-600 text-white border-indigo-500 font-bold'
-                      : isPast
-                        ? 'bg-rose-500/10 text-rose-500 dark:text-rose-300 border-rose-500/30 hover:border-rose-400'
-                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
-                    <span>${m}:</span> <strong>${info.total} st</strong>
-                  </button>
-                `;
-              }).join('')}
-            </div>
+
+            ${months.length ? `
+              <button type="button" onclick="window.portalEvondosLicens.toggleMonthPanel()"
+                class="h-7 px-3 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 ${state.showMonthPanel || state.monthFilter
+                  ? 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40'
+                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">
+                <i class="fa-solid fa-calendar-days"></i>
+                <span>Månadsprognos (${months.length} mån)</span>
+                <i class="fa-solid fa-chevron-${state.showMonthPanel ? 'up' : 'down'} text-[10px]"></i>
+              </button>
+            ` : ''}
           </div>
-        ` : ''}
 
-        <!-- Flikar + Filterrad -->
-        <div class="space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/80">
-              ${[
-                { id: 'overdue', label: `Passerat 3 år (${cntOverdue})` },
-                { id: 'soon', label: `Snart dags (${cntSoon})` },
-                { id: 'ok', label: `OK (${cntOk})` },
-                { id: 'klar', label: `Klar (${cntKlar})` },
-                { id: 'scrap', label: `Skrotningskoder (${cntScrap})` },
-                { id: 'all', label: `Alla / Hela listan (${all.length})` }
-              ].map(t => `
-                <button type="button" onclick="window.portalEvondosLicens.setTab('${t.id}')"
-                  class="h-8 px-3 rounded-xl text-xs font-semibold transition ${state.activeTab === t.id
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}">
-                  ${t.label}
-                </button>
-              `).join('')}
+          <!-- Fällbar Månadsprognos (hopfälld som standard för ren arbetsyta) -->
+          ${state.showMonthPanel && months.length ? `
+            <div class="rounded-xl bg-white/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-slate-600 dark:text-slate-300">
+                  Klicka på en månad för att direkt visa alla maskiner med 3-årsgräns den månaden:
+                </span>
+                ${state.monthFilter ? `
+                  <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('')" class="text-xs font-bold text-rose-400 hover:text-rose-300 transition">
+                    Rensa månad (${esc(state.monthFilter)}) ×
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${months.map(m => {
+                  const active = state.monthFilter === m;
+                  const info = byMonth[m];
+                  const isPast = m <= todayYm;
+                  const isSoonMonth = !isPast && m <= cutoffYm;
+                  return `
+                    <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('${m}')"
+                      class="px-2.5 py-1 rounded-lg text-xs font-mono border transition ${active
+                        ? 'bg-indigo-600 text-white border-indigo-500 font-bold shadow-sm'
+                        : isPast
+                          ? 'bg-rose-500/10 text-rose-500 dark:text-rose-300 border-rose-500/30 hover:border-rose-400'
+                          : isSoonMonth
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/30 hover:border-amber-400'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                      <span>${m}:</span> <strong>${info.total} st</strong>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
             </div>
+          ` : ''}
 
-            <div class="flex flex-wrap items-center gap-1.5">
+          <!-- Rad B: Alla filter samlade och tydligt märkta -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Artikel</span>
               <select onchange="window.portalEvondosLicens.setArtFilter(this.value)"
-                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <option value="all" ${state.artFilter === 'all' ? 'selected' : ''}>Alla artiklar</option>
                 ${uniqueArts.map(a => `<option value="${esc(a)}" ${state.artFilter === a ? 'selected' : ''}>${esc(a)}${a === '83322' ? ' – E300' : a === '87613' ? ' – Anna' : ''}</option>`).join('')}
               </select>
+            </label>
 
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Individstatus</span>
               <select onchange="window.portalEvondosLicens.setIndividStatusFilter(this.value)"
-                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <option value="all" ${state.individStatusFilter === 'all' ? 'selected' : ''}>Alla individstatus</option>
                 ${uniqueIndStatus.map(s => `<option value="${esc(s)}" ${state.individStatusFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
               </select>
+            </label>
 
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Licensstatus</span>
               <select onchange="window.portalEvondosLicens.setWorkStatusFilter(this.value)"
-                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <option value="all" ${state.workStatusFilter === 'all' ? 'selected' : ''}>Alla arbetsstatus</option>
+                class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <option value="all" ${state.workStatusFilter === 'all' ? 'selected' : ''}>Alla licensstatus</option>
                 ${WORK_STATUSES.map(ws => `<option value="${ws.id}" ${state.workStatusFilter === ws.id ? 'selected' : ''}>${ws.label}</option>`).join('')}
               </select>
+            </label>
 
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">3-årsmånad</span>
+              <select onchange="window.portalEvondosLicens.setMonthDropdown(this.value)"
+                class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 font-mono">
+                <option value="" ${!state.monthFilter ? 'selected' : ''}>Alla månader</option>
+                ${months.map(m => `<option value="${m}" ${state.monthFilter === m ? 'selected' : ''}>${m} (${byMonth[m].total} st)</option>`).join('')}
+              </select>
+            </label>
+
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Sök</span>
               <div class="relative">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]"></i>
+                <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]"></i>
                 <input id="ev-search-input" type="text" value="${esc(state.searchQuery)}"
                   oninput="window.portalEvondosLicens.setSearch(this.value)"
-                  placeholder="Sök individ, serienr, kod..."
-                  class="h-8 pl-8 pr-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white w-48 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+                  placeholder="Individ, serienr, kod..."
+                  class="w-full h-8 pl-8 pr-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
               </div>
-            </div>
+            </label>
           </div>
 
-          <!-- Skrotningskoder chip-panel -->
+          <!-- Aktiva filter-brickor + Rensa alla filter (visas bara när filter är aktiva) -->
+          ${activeBadges.length ? `
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mr-1">Aktiva filter:</span>
+                ${activeBadges.map(b => `
+                  <button type="button" onclick="${b.clearJs}"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition">
+                    <span>${esc(b.label)}</span>
+                    <span class="font-bold">×</span>
+                  </button>
+                `).join('')}
+              </div>
+              <button type="button" onclick="window.portalEvondosLicens.clearAllFilters()"
+                class="h-7 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold transition">
+                Rensa alla filter
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- Skrotningskoder chip-panel (endast när man valt vyn Skrotningskoder) -->
           ${state.activeTab === 'scrap' ? `
-            <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 space-y-2.5">
+            <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
                   <i class="fa-solid fa-filter text-indigo-400"></i>
-                  <span>Välj skrotningskod att granska / kontrollera i annat system:</span>
+                  <span>Välj skrotningskod att kontrollera:</span>
                 </span>
                 <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-amber-500 dark:text-amber-300">
                   <input type="checkbox" ${state.onlyHalfScrapped ? 'checked' : ''} onchange="window.portalEvondosLicens.setOnlyHalfScrapped(this.checked)" class="accent-amber-500 rounded cursor-pointer" />
-                  <span>⚠️ Visa bara avvikelser (har skrotningskod men ej skrotad / restvärde &gt; 0 kr)</span>
+                  <span>⚠️ Visa bara avvikelser</span>
                 </label>
               </div>
               <div class="flex flex-wrap gap-1.5">
@@ -712,7 +880,16 @@
           ` : ''}
         </div>
 
-        <!-- Tabell -->
+        <!-- Tydlig rad som alltid förklarar vad tabellen visar just nu -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-extrabold text-slate-900 dark:text-white">${esc(viewMeta.title)}</span>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 font-mono font-bold text-[11px]">${filtered.length} maskiner</span>
+            <span class="text-slate-500 dark:text-slate-400 hidden md:inline">– ${esc(viewMeta.desc)}</span>
+          </div>
+        </div>
+
+        <!-- LAGER 3: TABELL -->
         <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 overflow-x-auto bg-slate-50/40 dark:bg-slate-900/50">
           <table class="w-full text-xs text-left border-collapse">
             <thead class="bg-slate-100 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -794,8 +971,14 @@
                 `;
               }).join('') : `
                 <tr>
-                  <td colspan="10" class="py-10 text-center text-slate-500 dark:text-slate-400">
-                    Inga maskiner matchar aktuellt filter.
+                  <td colspan="10" class="py-10 text-center space-y-2.5 text-slate-500 dark:text-slate-400">
+                    <div>Inga maskiner i vyn <strong>${esc(viewMeta.title)}</strong>${activeBadges.length ? ' med dina aktiva filter.' : '.'}</div>
+                    ${activeBadges.length ? `
+                      <button type="button" onclick="window.portalEvondosLicens.clearAllFilters()"
+                        class="h-8 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
+                        Rensa alla filter
+                      </button>
+                    ` : ''}
                   </td>
                 </tr>
               `}
@@ -977,27 +1160,46 @@
 
     setTab(tab) {
       state.activeTab = tab;
+      // Rensa krockande delfilter automatiskt så klickat kort alltid visar sina maskiner direkt
+      state.monthFilter = '';
+      state.workStatusFilter = 'all';
+      if (tab !== 'scrap') {
+        state.selectedScrap = 'ALL_SCRAP';
+        state.onlyHalfScrapped = false;
+      }
       state.currentPage = 1;
+      render();
+    },
+
+    toggleMonthPanel() {
+      state.showMonthPanel = !state.showMonthPanel;
       render();
     },
 
     filterByWorkInProgress() {
-      state.activeTab = 'all';
-      state.workStatusFilter = state.workStatusFilter === 'planerad' ? 'paborjad' : 'planerad';
-      state.currentPage = 1;
-      render();
+      this.setTab('in_progress');
     },
 
     openHalfScrapped() {
-      state.activeTab = 'scrap';
-      state.selectedScrap = 'ALL_SCRAP';
-      state.onlyHalfScrapped = true;
+      this.setTab('anomalies');
+    },
+
+    setMonthFilter(month) {
+      const next = (!month || state.monthFilter === month) ? '' : month;
+      state.monthFilter = next;
+      // Växla till "Alla" när en specifik månad väljs så den aldrig krockar med t.ex. "Snart dags"
+      if (next && state.activeTab !== 'all') {
+        state.activeTab = 'all';
+      }
       state.currentPage = 1;
       render();
     },
 
-    setMonthFilter(month) {
-      state.monthFilter = state.monthFilter === month ? '' : month;
+    setMonthDropdown(month) {
+      state.monthFilter = month || '';
+      if (state.monthFilter && state.activeTab !== 'all') {
+        state.activeTab = 'all';
+      }
       state.currentPage = 1;
       render();
     },
@@ -1016,6 +1218,26 @@
 
     setWorkStatusFilter(val) {
       state.workStatusFilter = val;
+      // Förhindra krockar mellan Licensstatus-dropdown och nuvarande vykort
+      if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'in_progress')) {
+        state.activeTab = 'all';
+      } else if (val !== 'all' && val !== 'klar' && state.activeTab === 'klar') {
+        state.activeTab = 'all';
+      } else if (val === 'ej_paborjad' && state.activeTab === 'in_progress') {
+        state.activeTab = 'all';
+      }
+      state.currentPage = 1;
+      render();
+    },
+
+    clearAllFilters() {
+      state.monthFilter = '';
+      state.artFilter = 'all';
+      state.individStatusFilter = 'all';
+      state.workStatusFilter = 'all';
+      state.searchQuery = '';
+      state.selectedScrap = 'ALL_SCRAP';
+      state.onlyHalfScrapped = false;
       state.currentPage = 1;
       render();
     },
@@ -1036,10 +1258,12 @@
       state.searchQuery = val;
       state.currentPage = 1;
       render();
-      const inp = document.getElementById('ev-search-input');
-      if (inp) {
-        inp.focus();
-        inp.setSelectionRange(inp.value.length, inp.value.length);
+      if (val) {
+        const inp = document.getElementById('ev-search-input');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
       }
     },
 
@@ -1152,7 +1376,10 @@
       parseCurrency,
       parseCrystalAoa,
       enrichRecord,
-      buildExportSheets
+      buildExportSheets,
+      getFiltered,
+      getEnrichedAll,
+      getState: () => ({ ...state })
     }
   };
 
