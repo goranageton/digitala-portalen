@@ -708,28 +708,71 @@
       return data?.choices?.[0]?.message?.content || '';
     }
 
-    // Standard: Google Gemini (med automatisk fallback till gemini-2.0-flash vid 404)
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
-    let lastErr = null;
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sysPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1600 }
-        })
-      });
-      if (res.ok) {
+    // Standard: Google Gemini med automatisk modellupptäckt (framtidssäker)
+    async function discoverGeminiModels(key) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+        if (!res.ok) return [];
         const data = await res.json();
-        return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        const models = (data.models || [])
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => String(m.name || '').replace(/^models\//, ''))
+          .filter(name => /gemini/i.test(name) && !/(embedding|tts|audio|image|robotics|computer-use)/i.test(name));
+        models.sort((a, b) => {
+          const aFlash = /flash/i.test(a) && !/lite/i.test(a) ? 2 : (/flash/i.test(a) ? 1 : 0);
+          const bFlash = /flash/i.test(b) && !/lite/i.test(b) ? 2 : (/flash/i.test(b) ? 1 : 0);
+          if (bFlash !== aFlash) return bFlash - aFlash;
+          return b.localeCompare(a, 'en', { numeric: true });
+        });
+        return models.slice(0, 5);
+      } catch (e) {
+        return [];
       }
-      const err = await res.json().catch(() => ({}));
-      lastErr = new Error(err?.error?.message || `HTTP ${res.status}`);
-      if (res.status !== 404) break;
     }
+
+    const payload = {
+      systemInstruction: { parts: [{ text: sysPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1600 }
+    };
+
+    const tried = new Set();
+    let lastErr = null;
+
+    async function tryList(list) {
+      for (const model of list) {
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          state._cachedGeminiModel = model;
+          const data = await res.json();
+          return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        }
+        const err = await res.json().catch(() => ({}));
+        const msg = err?.error?.message || `HTTP ${res.status}`;
+        lastErr = new Error(msg);
+        const isModelMissing = res.status === 404 || /no longer available|not found|not supported/i.test(msg);
+        if (!isModelMissing) throw lastErr;
+      }
+      return null;
+    }
+
+    const initial = state._cachedGeminiModel
+      ? [state._cachedGeminiModel]
+      : ['gemini-flash-latest', 'gemini-2.5-flash'];
+    const first = await tryList(initial);
+    if (first !== null) return first;
+
+    const discovered = await discoverGeminiModels(apiKey);
+    const second = await tryList(discovered);
+    if (second !== null) return second;
+
     throw lastErr || new Error('Kunde inte kontakta Gemini API.');
   }
 

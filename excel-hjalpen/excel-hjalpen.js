@@ -1127,6 +1127,31 @@
     return itemsHtml + loadingHtml;
   }
 
+  let cachedGeminiModel = '';
+
+  async function discoverGeminiModels(apiKey) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const models = (data.models || [])
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => String(m.name || '').replace(/^models\//, ''))
+        .filter(name => /gemini/i.test(name) && !/(embedding|tts|audio|image|robotics|computer-use)/i.test(name));
+
+      // Sortera så nyaste flash-modell kommer först
+      models.sort((a, b) => {
+        const aFlash = /flash/i.test(a) && !/lite/i.test(a) ? 2 : (/flash/i.test(a) ? 1 : 0);
+        const bFlash = /flash/i.test(b) && !/lite/i.test(b) ? 2 : (/flash/i.test(b) ? 1 : 0);
+        if (bFlash !== aFlash) return bFlash - aFlash;
+        return b.localeCompare(a, 'en', { numeric: true });
+      });
+      return models.slice(0, 5);
+    } catch (e) {
+      return [];
+    }
+  }
+
   async function callGeminiApi(apiKey, messages) {
     const contents = messages
       .filter(m => !m.error)
@@ -1135,34 +1160,52 @@
         parts: [{ text: m.text }]
       }));
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const payload = {
+      systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
+      contents,
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
+    };
+
+    const initialCandidates = cachedGeminiModel
+      ? [cachedGeminiModel]
+      : ['gemini-flash-latest', 'gemini-2.5-flash'];
+
+    const tried = new Set();
     let lastErr = null;
 
-    for (const model of models) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
-          contents,
-          generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
-        })
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-        if (!text) throw new Error('Gemini returnerade ett tomt svar.');
-        return text;
+    async function tryList(modelList) {
+      for (const model of modelList) {
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          cachedGeminiModel = model;
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+          if (!text) throw new Error('Gemini returnerade ett tomt svar.');
+          return text;
+        }
+        const errBody = await res.json().catch(() => ({}));
+        const msg = errBody?.error?.message || `HTTP ${res.status}`;
+        lastErr = new Error(msg);
+        const isModelMissing = res.status === 404 || /no longer available|not found|not supported/i.test(msg);
+        if (!isModelMissing) throw lastErr;
       }
-
-      const errBody = await res.json().catch(() => ({}));
-      const msg = errBody?.error?.message || `HTTP ${res.status}`;
-      lastErr = new Error(msg);
-      // Om modellen inte finns (404), prova nästa modell i listan
-      if (res.status !== 404) break;
+      return null;
     }
+
+    const firstTry = await tryList(initialCandidates);
+    if (firstTry !== null) return firstTry;
+
+    // Upptäck nyaste tillgängliga modeller dynamiskt för denna API-nyckel
+    const discovered = await discoverGeminiModels(apiKey);
+    const secondTry = await tryList(discovered);
+    if (secondTry !== null) return secondTry;
 
     throw lastErr || new Error('Kunde inte kontakta Gemini API.');
   }
