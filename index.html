@@ -315,10 +315,6 @@
           <i class="fa-solid fa-arrows-rotate text-indigo-400"></i>
           <span>Konvertera</span>
         </button>
-        <button type="button" onclick="switchTab('excelHjalpen')" id="tab-excelHjalpen" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-file-excel text-emerald-400"></i>
-          <span>Excel-hjälpen</span>
-        </button>
         <button type="button" onclick="switchTab('game')" id="tab-game" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-gamepad text-purple-400"></i>
           <span>Spel</span>
@@ -942,11 +938,6 @@
 
         <div id="convert-preview-body" class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-290px)]"></div>
       </div>
-    </section>
-
-    <!-- ==================== VY: EXCEL-HJÄLPEN ==================== -->
-    <section id="view-excelHjalpen" class="hidden space-y-4">
-      <div id="excel-hjalpen-root"></div>
     </section>
 
     <!-- ==================== VY: SPEL (KEMI-LABBET VÄTSKE-PUZZLE) ==================== -->
@@ -3055,7 +3046,7 @@
         document.body.classList.remove('portal-game-active');
       }
 
-      ['links', 'guides', 'notes', 'inventory', 'garanti', 'rekondCount', 'lagerkontroll', 'convert', 'excelHjalpen', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'garanti', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -3073,8 +3064,6 @@
             window.portalLagerkontroll?.onTabActivated();
           } else if (t === 'convert') {
             window.portalConverter?.init();
-          } else if (t === 'excelHjalpen') {
-            window.portalExcelHjalpen?.onTabActivated();
           } else if (t === 'game') {
             window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
             document.documentElement.scrollTop = 0;
@@ -3750,11 +3739,7 @@
 
     // ==================== BACKUP EXPORT / IMPORT ====================
     function exportBackupJSON() {
-      const payload = {
-        ...state,
-        excelHjalpen: window.portalExcelHjalpen?.getBackupData?.() || undefined
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -3776,7 +3761,6 @@
           if (imported.guides) state.guides = imported.guides;
           if (imported.notes) state.notes = imported.notes;
           if (imported.inventory) state.inventory = imported.inventory;
-          if (imported.excelHjalpen) window.portalExcelHjalpen?.restoreBackupData?.(imported.excelHjalpen);
           await saveState();
           renderAll();
           showToast('Säkerhetskopia importerad!');
@@ -9011,7 +8995,6 @@
       { id: 'lagerkontroll', label: 'Lagerkontroll', icon: 'fa-clipboard-check', tone: 'emerald', run: () => switchTab('lagerkontroll') },
       { id: 'antal-rekond', label: 'Antal rekondade', icon: 'fa-chart-column', tone: 'default', run: () => switchTab('rekondCount') },
       { id: 'konvertera', label: 'Konvertera fil', icon: 'fa-arrows-rotate', tone: 'default', run: () => switchTab('convert') },
-      { id: 'excel-hjalpen', label: 'Excel-hjälpen', icon: 'fa-file-excel', tone: 'emerald', run: () => switchTab('excelHjalpen') },
       { id: 'lankar', label: 'Länkar', icon: 'fa-compass', tone: 'default', run: () => switchTab('links') },
       { id: 'lathundar', label: 'Lathundar & Guider', icon: 'fa-book-open', tone: 'default', run: () => switchTab('guides') },
       { id: 'anteckningar', label: 'Anteckningar & Larm', icon: 'fa-bell', tone: 'default', run: () => switchTab('notes') },
@@ -9151,11 +9134,6 @@
 
   <!-- ==================== KONVERTERINGSSKRIPT ==================== -->
   <script src="convert/converter.js"></script>
-
-  <!-- ==================== EXCEL-HJÄLPEN (TVÄTTA TEXT, FORMELBANKEN, AI & FILANALYS) ==================== -->
-  <script src="excel-hjalpen/formulas.js"></script>
-  <script src="excel-hjalpen/excel-analyzer.js"></script>
-  <script src="excel-hjalpen/excel-hjalpen.js"></script>
 
   <!-- ==================== GARANTIÄRENDEN & ERSÄTTNING ==================== -->
   <script src="garanti/garanti.js"></script>
