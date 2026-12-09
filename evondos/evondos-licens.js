@@ -14,6 +14,9 @@
     { id: 'klar', label: 'Klar', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' }
   ];
 
+  const RENEWAL_ARTICLE = '90526';
+  const RENEWAL_BENAMNING = 'Licensförlängning Evondos';
+
   const LEAD_PRESETS = [
     { days: 14, label: '14 dgr' },
     { days: 30, label: '1 mån (30 dgr)' },
@@ -264,14 +267,41 @@
   }
 
   function enrichRecord(rec, trackingMap, leadDays, todayDate) {
-    const key = rec.individ || rec.serienr;
-    const track = trackingMap[key] || (rec.serienr ? trackingMap[`SER:${rec.serienr}`] : null) || {};
+    const origIndivid = rec.individ || '';
+    const origArtikel = rec.artikel || '';
+    const origBenamning = rec.benamning || '';
+    const origSerienr = rec.serienr || '';
+    const key = origIndivid || origSerienr;
+    const track = trackingMap[key] || (origSerienr ? trackingMap[`SER:${origSerienr}`] : null) || {};
     const workStatus = WORK_STATUSES.some(s => s.id === track.status) ? track.status : 'ej_paborjad';
     const note = track.note || '';
     const updatedAt = track.updatedAt || '';
 
+    const refDate = todayDate instanceof Date ? todayDate : getTodayLocal();
+    const isRenewed = workStatus === 'klar';
+    let klarYear = '';
+    let individ = origIndivid;
+    let artikel = origArtikel;
+    let benamning = origBenamning;
+    let serienr = origSerienr;
+    let missingSerienrOnKlar = false;
+
+    if (isRenewed) {
+      klarYear = track.klarYear
+        || (updatedAt && /^\d{4}/.test(updatedAt) ? updatedAt.slice(2, 4) : String(refDate.getFullYear()).slice(-2));
+      artikel = RENEWAL_ARTICLE;
+      benamning = RENEWAL_BENAMNING;
+      if (origSerienr) {
+        individ = `${klarYear}${origSerienr}`;
+        serienr = '';
+      } else {
+        missingSerienrOnKlar = true;
+        serienr = '';
+      }
+    }
+
     const dueDate = addYearsIso(rec.anskaffningsdatum, 3);
-    const diffDays = dueDate ? diffDaysIso(dueDate, todayDate) : null;
+    const diffDays = dueDate ? diffDaysIso(dueDate, refDate) : null;
     const dueMonth = dueDate ? dueDate.slice(0, 7) : '';
 
     const hasScrapCode = Boolean(rec.skrotningskod && rec.skrotningskod.toLowerCase() !== 'ej skrotad');
@@ -291,6 +321,17 @@
 
     return {
       ...rec,
+      individ,
+      artikel,
+      benamning,
+      serienr,
+      origIndivid,
+      origArtikel,
+      origBenamning,
+      origSerienr,
+      isRenewed,
+      klarYear,
+      missingSerienrOnKlar,
       _key: key,
       workStatus,
       note,
@@ -396,9 +437,12 @@
       if (q) {
         const hay = [
           x.individ,
+          x.origIndivid,
           x.artikel,
+          x.origArtikel,
           x.benamning,
           x.serienr,
+          x.origSerienr,
           x.anskaffningsdatum,
           x.dueDate,
           x.individstatus,
@@ -433,7 +477,10 @@
       });
     }
     if (state.artFilter !== 'all') {
-      const artSuffix = state.artFilter === '83322' ? ' (E300)' : state.artFilter === '87613' ? ' (Anna)' : '';
+      const artSuffix = state.artFilter === '83322' ? ' (E300)'
+        : state.artFilter === '87613' ? ' (Anna)'
+        : state.artFilter === RENEWAL_ARTICLE ? ` (${RENEWAL_BENAMNING})`
+        : '';
       badges.push({
         label: `Artikel: ${state.artFilter}${artSuffix}`,
         clearJs: "window.portalEvondosLicens.setArtFilter('all')"
@@ -766,7 +813,7 @@
               <select onchange="window.portalEvondosLicens.setArtFilter(this.value)"
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <option value="all" ${state.artFilter === 'all' ? 'selected' : ''}>Alla artiklar</option>
-                ${uniqueArts.map(a => `<option value="${esc(a)}" ${state.artFilter === a ? 'selected' : ''}>${esc(a)}${a === '83322' ? ' – E300' : a === '87613' ? ' – Anna' : ''}</option>`).join('')}
+                ${uniqueArts.map(a => `<option value="${esc(a)}" ${state.artFilter === a ? 'selected' : ''}>${esc(a)}${a === '83322' ? ' – E300' : a === '87613' ? ' – Anna' : a === RENEWAL_ARTICLE ? ` – ${RENEWAL_BENAMNING}` : ''}</option>`).join('')}
               </select>
             </label>
 
@@ -888,34 +935,39 @@
                   <tr class="hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition">
                     <td class="py-2 px-3 whitespace-nowrap">${licBadge}</td>
                     <td class="py-2 px-3 whitespace-nowrap">
-                      <select onchange="window.portalEvondosLicens.setRowWorkStatus('${esc(x._key)}', '${esc(x.serienr)}', this.value)"
+                      <select onchange="window.portalEvondosLicens.setRowWorkStatus('${esc(x._key)}', '${esc(x.origSerienr)}', this.value)"
                         class="h-7 px-2 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none ${wsDef.cls}">
                         ${WORK_STATUSES.map(ws => `<option value="${ws.id}" ${x.workStatus === ws.id ? 'selected' : ''} class="bg-slate-900 text-white">${ws.label}</option>`).join('')}
                       </select>
                     </td>
                     <td class="py-2 px-3 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
                       <div class="inline-flex items-center gap-1.5">
-                        <span>${esc(x.individ)}</span>
+                        <span class="${x.isRenewed ? 'text-emerald-500 dark:text-emerald-300' : ''}">${esc(x.individ)}</span>
+                        ${x.missingSerienrOnKlar ? '<span class="text-[10px] text-amber-400" title="Saknar serienummer – behöll ursprungligt individnr">⚠️</span>' : ''}
                         <button type="button" onclick="window.portalEvondosLicens.copyCell('${esc(x.individ)}', this)"
                           class="w-6 h-6 rounded-md bg-slate-200/70 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-400 flex items-center justify-center transition" title="Kopiera individnr">
                           <i class="fa-regular fa-copy text-[10px]"></i>
                         </button>
                       </div>
+                      ${x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? `<div class="text-[10px] font-normal text-slate-400">f.d. ${esc(x.origIndivid)}</div>` : ''}
                     </td>
                     <td class="py-2 px-3 whitespace-nowrap">
-                      <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${x.artikel === '87613' ? 'bg-sky-500/15 text-sky-400' : 'bg-indigo-500/15 text-indigo-400'}">${esc(x.artikel)}</span>
-                      <span class="text-[11px] text-slate-500 dark:text-slate-400 ml-1">${x.artikel === '83322' ? 'E300' : x.artikel === '87613' ? 'Anna' : ''}</span>
+                      <div>
+                        <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${x.artikel === RENEWAL_ARTICLE ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30' : x.artikel === '87613' ? 'bg-sky-500/15 text-sky-400' : 'bg-indigo-500/15 text-indigo-400'}">${esc(x.artikel)}</span>
+                        <span class="text-[11px] text-slate-500 dark:text-slate-400 ml-1">${x.artikel === '83322' ? 'E300' : x.artikel === '87613' ? 'Anna' : x.artikel === RENEWAL_ARTICLE ? RENEWAL_BENAMNING : ''}</span>
+                      </div>
+                      ${x.isRenewed && x.origArtikel && x.origArtikel !== x.artikel ? `<div class="text-[10px] text-slate-400 mt-0.5">f.d. ${esc(x.origArtikel)}</div>` : ''}
                     </td>
                     <td class="py-2 px-3 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                      <div class="inline-flex items-center gap-1.5">
-                        <span>${esc(x.serienr)}</span>
-                        ${x.serienr ? `
+                      ${x.serienr ? `
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>${esc(x.serienr)}</span>
                           <button type="button" onclick="window.portalEvondosLicens.copyCell('${esc(x.serienr)}', this)"
                             class="w-6 h-6 rounded-md bg-slate-200/70 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-400 flex items-center justify-center transition" title="Kopiera serienr">
                             <i class="fa-regular fa-copy text-[10px]"></i>
                           </button>
-                        ` : ''}
-                      </div>
+                        </div>
+                      ` : '<span class="text-slate-400">–</span>'}
                     </td>
                     <td class="py-2 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       ${esc(x.anskaffningsdatum || '–')} <span class="text-slate-400">→</span> <strong class="text-slate-900 dark:text-white">${esc(x.dueDate || '–')}</strong>
@@ -928,7 +980,7 @@
                     <td class="py-2 px-3 font-mono tabular-nums text-right whitespace-nowrap text-slate-800 dark:text-slate-100">${fmtKr(x.restvarde)}</td>
                     <td class="py-2 px-3 whitespace-nowrap">
                       <input type="text" value="${esc(x.note)}" placeholder="Notering..."
-                        onchange="window.portalEvondosLicens.setRowNote('${esc(x._key)}', '${esc(x.serienr)}', this.value)"
+                        onchange="window.portalEvondosLicens.setRowNote('${esc(x._key)}', '${esc(x.origSerienr)}', this.value)"
                         class="w-32 h-7 px-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
                     </td>
                   </tr>
@@ -1037,6 +1089,7 @@
       '3-årsstatus',
       'Licensstatus',
       'Individ',
+      'F.d. individnr',
       'Artikel',
       'Artikel benämning',
       'Serienr',
@@ -1054,6 +1107,7 @@
       x.bucket === 'klar' ? 'Klar' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
       getWorkStatusDef(x.workStatus).label,
       x.individ,
+      x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? x.origIndivid : '',
       x.artikel,
       x.benamning,
       x.serienr,
@@ -1067,17 +1121,19 @@
       x.note
     ];
 
-    const colWidths = [16, 14, 18, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
+    const colWidths = [16, 14, 18, 15, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
 
     const overdue = all.filter(x => x.bucket === 'overdue');
     const soon = all.filter(x => x.bucket === 'soon');
     const inProg = all.filter(x => x.workStatus === 'planerad' || x.workStatus === 'paborjad');
+    const klar = all.filter(x => x.bucket === 'klar');
     const scrap = all.filter(x => x.hasScrapCode);
 
     const sheets = [];
     if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
     if (inProg.length) sheets.push({ name: 'Planerad & Påbörjad', headers, rows: inProg.map(toRow), colWidths });
+    if (klar.length) sheets.push({ name: 'Klar (Förlängda)', headers, rows: klar.map(toRow), colWidths });
     if (scrap.length) sheets.push({ name: 'Skrotningskoder', headers, rows: scrap.map(toRow), colWidths });
     sheets.push({ name: 'Alla rensade', headers, rows: all.map(toRow), colWidths });
 
@@ -1170,6 +1226,9 @@
 
     setArtFilter(val) {
       state.artFilter = val;
+      if (val === RENEWAL_ARTICLE && state.activeTab !== 'klar' && state.activeTab !== 'all') {
+        state.activeTab = 'all';
+      }
       state.currentPage = 1;
       render();
     },
@@ -1246,29 +1305,51 @@
       render();
     },
 
-    setRowWorkStatus(key, serienr, newStatus) {
+    setRowWorkStatus(key, origSerienr, newStatus) {
       if (!WORK_STATUSES.some(s => s.id === newStatus)) return;
-      const existing = state.tracking[key] || {};
+      const existing = state.tracking[key] || (origSerienr ? state.tracking[`SER:${origSerienr}`] : null) || {};
+      const wasKlar = existing.status === 'klar';
+      const today = getTodayLocal();
       const entry = {
         ...existing,
         status: newStatus,
-        updatedAt: new Date().toISOString().slice(0, 10)
+        updatedAt: toIsoDate(today)
       };
+
+      if (newStatus === 'klar') {
+        // Lås årets 2-siffriga prefix vid klarmarkering (t.ex. '26' år 2026, '27' år 2027)
+        entry.klarYear = wasKlar && existing.klarYear ? existing.klarYear : String(today.getFullYear()).slice(-2);
+      } else {
+        delete entry.klarYear;
+      }
+
       state.tracking[key] = entry;
-      if (serienr) state.tracking[`SER:${serienr}`] = entry;
+      if (origSerienr) state.tracking[`SER:${origSerienr}`] = entry;
       saveTracking();
       render();
+
+      if (typeof window.showToast === 'function') {
+        if (newStatus === 'klar' && !wasKlar) {
+          if (origSerienr) {
+            window.showToast(`Klarmarkerad: ${key} → ${entry.klarYear}${origSerienr} (art. ${RENEWAL_ARTICLE})`);
+          } else {
+            window.showToast(`OBS: Saknar serienummer – behöll individnr ${key}, ändrade artikel till ${RENEWAL_ARTICLE}.`);
+          }
+        } else if (wasKlar && newStatus !== 'klar') {
+          window.showToast(`Återställde ursprungligt individnr och artikel för ${key}.`);
+        }
+      }
     },
 
-    setRowNote(key, serienr, noteText) {
-      const existing = state.tracking[key] || { status: 'ej_paborjad' };
+    setRowNote(key, origSerienr, noteText) {
+      const existing = state.tracking[key] || (origSerienr ? state.tracking[`SER:${origSerienr}`] : null) || { status: 'ej_paborjad' };
       const entry = {
         ...existing,
         note: String(noteText ?? '').trim(),
-        updatedAt: new Date().toISOString().slice(0, 10)
+        updatedAt: toIsoDate(getTodayLocal())
       };
       state.tracking[key] = entry;
-      if (serienr) state.tracking[`SER:${serienr}`] = entry;
+      if (origSerienr) state.tracking[`SER:${origSerienr}`] = entry;
       saveTracking();
     },
 

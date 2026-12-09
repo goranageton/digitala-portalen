@@ -12,11 +12,14 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
 - **Serienr**  
   Tillverkarens serienummer på automaten (t.ex. `PP018971`). Används som reservnyckel om individnummer saknas samt vid avstämning mot andra system.
 
-- **Artikel (`83322` / `87613`)**  
-  Artikelnummer i Crystal-rapporten.  
+- **Artikel (`83322` / `87613` / `90526`)**  
+  Artikelnummer i Crystal-rapporten och vid licensförlängning.  
   - `83322`: Läkemedelsautomat Evondos E300 med administrationstjänst.  
   - `87613`: Läkemedelsautomat Evondos Anna med administrationstjänst.  
-  Artikelnummer och benämning från Excel-importen ändras aldrig.
+  - `90526`: **Licensförlängning Evondos** – nytt artikelnummer som automatiskt sätts på både `83322` och `87613` när `Licensstatus` ändras till **Klar**.
+
+- **Förlängt individnummer (`<ÅÅ><Serienr>`)**  
+  När en maskin klarmarkeras (`Klar`) ändras individnumret automatiskt till det 2-siffriga klarmarkeringsåret följt av serienumret (t.ex. `2195194` + `PP018995` → `26PP018995` år 2026, `27PP018995` år 2027) och fältet `Serienr` töms. Originalvärdena sparas i bakgrunden och återställs automatiskt om status ändras tillbaka från `Klar`.
 
 - **Anskaffningsdatum**  
   Datum då automaten anskaffades enligt Crystal-rapporten. Utgör basen för 3-årsberäkningen.
