@@ -1,0 +1,1160 @@
+(function () {
+  'use strict';
+
+  const STORAGE_KEYS = {
+    data: 'portal_evondos_licens_data',
+    tracking: 'portal_evondos_licens_tracking',
+    settings: 'portal_evondos_licens_settings'
+  };
+
+  const WORK_STATUSES = [
+    { id: 'ej_paborjad', label: 'Ej påbörjad', cls: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600' },
+    { id: 'planerad', label: 'Planerad', cls: 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40' },
+    { id: 'paborjad', label: 'Påbörjad', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40' },
+    { id: 'klar', label: 'Klar', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' }
+  ];
+
+  const LEAD_PRESETS = [
+    { days: 14, label: '14 dgr' },
+    { days: 30, label: '1 mån (30 dgr)' },
+    { days: 60, label: '2 mån (60 dgr)' },
+    { days: 90, label: '3 mån (90 dgr)' },
+    { days: 180, label: '6 mån (180 dgr)' }
+  ];
+
+  // ==================== HJÄLPFUNKTIONER ====================
+  function esc(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeReadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function safeWriteJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {}
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function toIsoDate(date) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  }
+
+  function getTodayLocal() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  /**
+   * Tolkar datum från Crystal Reports / SheetJS:
+   * - Excel-serienummer (t.ex. 45245)
+   * - M/D/YYYY eller M-D-YYYY (t.ex. 11/15/2023 eller 11-17-2023)
+   * - YYYY-MM-DD (ISO)
+   * - Date-objekt
+   */
+  function parseCrystalDate(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+      return toIsoDate(val);
+    }
+    if (typeof val === 'number' && val > 20000 && val < 90000) {
+      // Excel epoch (1899-12-30)
+      const utcMs = Math.round((val - 25569) * 86400 * 1000);
+      const d = new Date(utcMs);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+      }
+    }
+    const s = String(val).trim();
+    if (!s) return '';
+
+    // ISO YYYY-MM-DD
+    const iso = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (iso) {
+      return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`;
+    }
+
+    // M/D/YYYY eller M-D-YYYY (Crystal-standard i filen: t.ex. 11/15/2023, 3/25/2026)
+    const mdy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (mdy) {
+      let a = parseInt(mdy[1], 10);
+      let b = parseInt(mdy[2], 10);
+      const y = parseInt(mdy[3], 10);
+      // Om första siffran > 12 är det D/M/YYYY, annars M/D/YYYY (Crystal US-format)
+      let month = a;
+      let day = b;
+      if (a > 12 && b <= 12) {
+        day = a;
+        month = b;
+      }
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${y}-${pad2(month)}-${pad2(day)}`;
+      }
+    }
+    return '';
+  }
+
+  function addYearsIso(isoDate, years) {
+    const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const targetYear = parseInt(m[1], 10) + years;
+    const targetMonth = parseInt(m[2], 10) - 1;
+    const origDay = parseInt(m[3], 10);
+    const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const d = new Date(targetYear, targetMonth, Math.min(origDay, maxDay));
+    return toIsoDate(d);
+  }
+
+  function diffDaysIso(targetIso, fromDate) {
+    const m = String(targetIso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const target = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    const base = fromDate instanceof Date ? fromDate : getTodayLocal();
+    return Math.round((target.getTime() - base.getTime()) / 86400000);
+  }
+
+  function parseCurrency(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? Math.round(val) : 0;
+    const raw = String(val ?? '').trim();
+    if (!raw) return 0;
+    // Hantera "15,782 kr", "15 782 kr", "83 550 kr"
+    const cleaned = raw
+      .replace(/kr/gi, '')
+      .replace(/\u00A0/g, '')
+      .replace(/\s+/g, '')
+      .replace(/,(?=\d{3}\b)/g, '') // tusentalskomma
+      .replace(',', '.');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? Math.round(n) : 0;
+  }
+
+  function fmtKr(n) {
+    return `${Number(n || 0).toLocaleString('sv-SE')} kr`;
+  }
+
+  function normalizeHeader(h) {
+    return String(h ?? '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  /**
+   * Läser en Crystal Reports Excel-matris (array-of-arrays) och:
+   * - hittar riktiga rubrikraden ("Individ", "Artikel", "Serienr"...)
+   * - rensar bort Crystal-huvudet (rad 1-6), alla tomrader och alla upprepade sidbrytningsrubriker!
+   */
+  function parseCrystalAoa(aoa) {
+    if (!Array.isArray(aoa) || !aoa.length) return { records: [], skippedGapRows: 0 };
+
+    // Hitta första rubrikraden
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(aoa.length, 40); i++) {
+      const row = aoa[i];
+      if (!Array.isArray(row)) continue;
+      const norms = row.map(normalizeHeader);
+      if (norms.includes('individ') && (norms.includes('artikel') || norms.includes('serienr'))) {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx === -1) {
+      throw new Error('Kunde inte hitta rubrikraden (Individ / Artikel / Serienr) i filen.');
+    }
+
+    const headerNorms = aoa[headerIdx].map(normalizeHeader);
+    const colOf = (...names) => {
+      for (const n of names) {
+        const idx = headerNorms.indexOf(n);
+        if (idx !== -1) return idx;
+      }
+      for (const n of names) {
+        const idx = headerNorms.findIndex(h => h.includes(n));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+
+    const idxIndivid = colOf('individ', 'individnr', 'individnummer');
+    const idxArtikel = colOf('artikel', 'artnr', 'artikelnummer');
+    const idxBenamning = colOf('artikel benämning', 'benämning', 'artikelbenämning');
+    const idxSerienr = colOf('serienr', 'serienummer');
+    const idxAnskaff = colOf('anskaffningsdatum');
+    const idxSkrotDatum = colOf('skrotningsdatum');
+    const idxIndividStatus = colOf('individstatus');
+    const idxArtikelStatus = colOf('artikel status', 'artikelstatus');
+    const idxSkrotKod = colOf('skrotningskod');
+    const idxRestvarde = colOf('restvärde');
+    const idxInkop = colOf('inköpspris');
+    const idxAnsvar = colOf('artikel ansvar', 'ansvar');
+
+    const records = [];
+    let skippedGapRows = headerIdx + 1;
+
+    for (let r = headerIdx + 1; r < aoa.length; r++) {
+      const row = aoa[r];
+      if (!Array.isArray(row) || row.every(c => c === null || c === undefined || String(c).trim() === '')) {
+        skippedGapRows++;
+        continue;
+      }
+
+      const individ = idxIndivid !== -1 ? String(row[idxIndivid] ?? '').trim() : '';
+      const artikel = idxArtikel !== -1 ? String(row[idxArtikel] ?? '').trim() : '';
+      const serienr = idxSerienr !== -1 ? String(row[idxSerienr] ?? '').trim() : '';
+
+      // Hoppa över Crystal sidbrytnings-rubriker som upprepas var ~30:e rad!
+      if (
+        normalizeHeader(individ) === 'individ' ||
+        normalizeHeader(artikel) === 'artikel' ||
+        (!individ && !artikel && !serienr)
+      ) {
+        skippedGapRows++;
+        continue;
+      }
+
+      const anskaffningsdatum = idxAnskaff !== -1 ? parseCrystalDate(row[idxAnskaff]) : '';
+      const skrotningsdatum = idxSkrotDatum !== -1 ? parseCrystalDate(row[idxSkrotDatum]) : '';
+      const benamning = idxBenamning !== -1 ? String(row[idxBenamning] ?? '').trim() : '';
+      const individstatus = idxIndividStatus !== -1 ? String(row[idxIndividStatus] ?? '').trim() : '';
+      const artikelstatus = idxArtikelStatus !== -1 ? String(row[idxArtikelStatus] ?? '').trim() : '';
+      const skrotningskod = idxSkrotKod !== -1 ? String(row[idxSkrotKod] ?? '').trim() : '';
+      const restvarde = idxRestvarde !== -1 ? parseCurrency(row[idxRestvarde]) : 0;
+      const inkopspris = idxInkop !== -1 ? parseCurrency(row[idxInkop]) : 0;
+      const ansvar = idxAnsvar !== -1 ? String(row[idxAnsvar] ?? '').trim() : '';
+
+      records.push({
+        individ,
+        artikel,
+        benamning,
+        serienr,
+        anskaffningsdatum,
+        skrotningsdatum,
+        individstatus,
+        artikelstatus,
+        skrotningskod,
+        restvarde,
+        inkopspris,
+        ansvar
+      });
+    }
+
+    return { records, skippedGapRows };
+  }
+
+  function getWorkStatusDef(id) {
+    return WORK_STATUSES.find(s => s.id === id) || WORK_STATUSES[0];
+  }
+
+  function enrichRecord(rec, trackingMap, leadDays, todayDate) {
+    const key = rec.individ || rec.serienr;
+    const track = trackingMap[key] || (rec.serienr ? trackingMap[`SER:${rec.serienr}`] : null) || {};
+    const workStatus = WORK_STATUSES.some(s => s.id === track.status) ? track.status : 'ej_paborjad';
+    const note = track.note || '';
+    const updatedAt = track.updatedAt || '';
+
+    const dueDate = addYearsIso(rec.anskaffningsdatum, 3);
+    const diffDays = dueDate ? diffDaysIso(dueDate, todayDate) : null;
+    const dueMonth = dueDate ? dueDate.slice(0, 7) : '';
+
+    const hasScrapCode = Boolean(rec.skrotningskod && rec.skrotningskod.toLowerCase() !== 'ej skrotad');
+    const isScrappedStatus = rec.individstatus.toLowerCase() === 'skrotad';
+    const isHalfScrapped = hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
+
+    let bucket = 'ok';
+    if (workStatus === 'klar') {
+      bucket = 'klar';
+    } else if (diffDays !== null && diffDays <= 0) {
+      bucket = 'overdue';
+    } else if (diffDays !== null && diffDays <= leadDays) {
+      bucket = 'soon';
+    } else {
+      bucket = 'ok';
+    }
+
+    return {
+      ...rec,
+      _key: key,
+      workStatus,
+      note,
+      updatedAt,
+      dueDate,
+      dueMonth,
+      diffDays,
+      hasScrapCode,
+      isScrappedStatus,
+      isHalfScrapped,
+      bucket
+    };
+  }
+
+  async function copyToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  // ==================== TILLSTÅND ====================
+  const savedData = safeReadJSON(STORAGE_KEYS.data, null);
+  const savedSettings = safeReadJSON(STORAGE_KEYS.settings, {});
+
+  const state = {
+    fileName: savedData?.fileName || '',
+    importedAt: savedData?.importedAt || '',
+    skippedGapRows: savedData?.skippedGapRows || 0,
+    records: Array.isArray(savedData?.records) ? savedData.records : [],
+    tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
+    leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
+    activeTab: 'overdue', // 'overdue' | 'soon' | 'ok' | 'klar' | 'scrap' | 'all'
+    selectedScrap: 'ALL_SCRAP',
+    onlyHalfScrapped: false,
+    monthFilter: '',
+    artFilter: 'all',
+    individStatusFilter: 'all',
+    workStatusFilter: 'all',
+    searchQuery: '',
+    currentPage: 1,
+    pageSize: window.portalPagination ? window.portalPagination.getPageSize('evondosLicens', 25) : 25,
+    initialized: false
+  };
+
+  function saveImportData() {
+    safeWriteJSON(STORAGE_KEYS.data, {
+      fileName: state.fileName,
+      importedAt: state.importedAt,
+      skippedGapRows: state.skippedGapRows,
+      records: state.records
+    });
+  }
+
+  function saveTracking() {
+    safeWriteJSON(STORAGE_KEYS.tracking, state.tracking);
+  }
+
+  function saveSettings() {
+    safeWriteJSON(STORAGE_KEYS.settings, { leadDays: state.leadDays });
+  }
+
+  function getEnrichedAll() {
+    const today = getTodayLocal();
+    return state.records.map(r => enrichRecord(r, state.tracking, state.leadDays, today));
+  }
+
+  function getFiltered(all) {
+    const q = state.searchQuery.trim().toLowerCase();
+    return all.filter(x => {
+      if (state.activeTab === 'overdue' && x.bucket !== 'overdue') return false;
+      if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
+      if (state.activeTab === 'ok' && x.bucket !== 'ok') return false;
+      if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
+      if (state.activeTab === 'scrap') {
+        if (!x.hasScrapCode) return false;
+        if (state.selectedScrap !== 'ALL_SCRAP' && x.skrotningskod !== state.selectedScrap) return false;
+        if (state.onlyHalfScrapped && !x.isHalfScrapped) return false;
+      }
+
+      if (state.monthFilter && x.dueMonth !== state.monthFilter) return false;
+      if (state.artFilter !== 'all' && x.artikel !== state.artFilter) return false;
+      if (state.individStatusFilter !== 'all' && x.individstatus !== state.individStatusFilter) return false;
+      if (state.workStatusFilter !== 'all' && x.workStatus !== state.workStatusFilter) return false;
+
+      if (q) {
+        const hay = [
+          x.individ,
+          x.artikel,
+          x.benamning,
+          x.serienr,
+          x.anskaffningsdatum,
+          x.dueDate,
+          x.individstatus,
+          x.skrotningskod,
+          x.note
+        ].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    }).sort((a, b) => {
+      // Sortera tidigast utgående licens överst
+      if (a.diffDays === null && b.diffDays === null) return 0;
+      if (a.diffDays === null) return 1;
+      if (b.diffDays === null) return -1;
+      return a.diffDays - b.diffDays;
+    });
+  }
+
+  // ==================== RENDERING ====================
+  function render() {
+    const root = document.getElementById('evondos-licens-root');
+    if (!root) return;
+
+    const hasData = state.records.length > 0;
+    const all = getEnrichedAll();
+
+    if (!hasData) {
+      root.innerHTML = `
+        <div class="bg-white dark:bg-slate-800/95 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/25 shrink-0">
+                <i class="fa-solid fa-calendar-check text-lg"></i>
+              </div>
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Evondos Licens (3-årsbevakning)</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Ladda upp din Crystal-rapport (.xlsx/.xls) för 3-års licensplanering, skrotningskoder och ren Excel-export.</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="ev-dropzone" class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/80 dark:bg-slate-900/60 p-10 text-center transition">
+            <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-2xl mb-3">
+              <i class="fa-solid fa-file-excel"></i>
+            </div>
+            <div class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Dra och släpp din Crystal-fil här, eller klicka för att välja</div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
+              Rensar automatiskt bort Crystal-gap, tomrader och upprepade sidrubriker. Beräknar 3-årsdatum för alla maskiner (83322 &amp; 87613) och samlar alla skrotningskoder.
+            </p>
+            <button type="button" onclick="document.getElementById('ev-file-input').click()"
+              class="mt-5 h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-2">
+              <i class="fa-solid fa-upload"></i>
+              <span>Importera Crystal-fil (.xlsx / .xls)</span>
+            </button>
+          </div>
+        </div>
+      `;
+      bindDropzone();
+      return;
+    }
+
+    const today = getTodayLocal();
+    const cutoff = new Date(today.getTime() + state.leadDays * 86400000);
+
+    const cntOverdue = all.filter(x => x.bucket === 'overdue').length;
+    const cntSoon = all.filter(x => x.bucket === 'soon').length;
+    const cntOk = all.filter(x => x.bucket === 'ok').length;
+    const cntKlar = all.filter(x => x.bucket === 'klar').length;
+    const cntInProgress = all.filter(x => x.workStatus === 'planerad' || x.workStatus === 'paborjad').length;
+    const cntScrap = all.filter(x => x.hasScrapCode).length;
+    const cntHalfScrapped = all.filter(x => x.isHalfScrapped).length;
+
+    // Unika artiklar & individstatus för dropdowns
+    const uniqueArts = Array.from(new Set(all.map(x => x.artikel).filter(Boolean))).sort();
+    const uniqueIndStatus = Array.from(new Set(all.map(x => x.individstatus).filter(Boolean))).sort();
+
+    // Månadsprognos (räknar ej-klara maskiner per YYYY-MM så du ser kommande arbetsbelastning)
+    const byMonth = {};
+    all.forEach(x => {
+      if (!x.dueMonth) return;
+      if (!byMonth[x.dueMonth]) byMonth[x.dueMonth] = { total: 0, remaining: 0 };
+      byMonth[x.dueMonth].total++;
+      if (x.workStatus !== 'klar') byMonth[x.dueMonth].remaining++;
+    });
+    const months = Object.keys(byMonth).sort();
+
+    // Filtrera + sidindela
+    const filtered = getFiltered(all);
+    const totalRestvarde = filtered.reduce((sum, x) => sum + (x.restvarde || 0), 0);
+
+    const pag = (window.portalPagination && typeof window.portalPagination.paginate === 'function')
+      ? window.portalPagination.paginate(filtered, state.currentPage, state.pageSize)
+      : {
+          slice: state.pageSize === 'all' ? filtered : filtered.slice(0, Number(state.pageSize) || 25),
+          page: 1,
+          totalPages: 1,
+          start: filtered.length ? 1 : 0,
+          end: filtered.length,
+          total: filtered.length
+        };
+    state.currentPage = pag.page;
+    const visibleRows = pag.slice;
+
+    // Skrotningskoder för chip-vyn
+    const scrapCounts = {};
+    all.filter(x => x.hasScrapCode).forEach(x => {
+      scrapCounts[x.skrotningskod] = (scrapCounts[x.skrotningskod] || 0) + 1;
+    });
+
+    root.innerHTML = `
+      <div class="bg-white dark:bg-slate-800/95 p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-4">
+        <!-- Topprad: Titel + Import/Export -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-4">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/25 shrink-0">
+              <i class="fa-solid fa-calendar-check text-lg"></i>
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">Evondos Licens (3-årsbevakning)</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                Fil: <strong class="text-slate-700 dark:text-slate-200">${esc(state.fileName)}</strong>
+                ${state.skippedGapRows ? ` • <span class="text-emerald-500 dark:text-emerald-400">${state.skippedGapRows} Crystal-gap/rubrikrader bortrensade</span>` : ''}
+                ${state.importedAt ? ` • Importerad ${esc(state.importedAt)}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <button type="button" onclick="document.getElementById('ev-file-input').click()"
+              class="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-file-excel"></i>
+              <span>Importera Crystal-fil</span>
+            </button>
+            <button type="button" onclick="window.portalEvondosLicens.openExportPreview()"
+              class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/25 transition inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-download"></i>
+              <span>Exportera</span>
+            </button>
+            <button type="button" onclick="window.portalEvondosLicens.clearImport()"
+              class="h-9 w-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 flex items-center justify-center transition" title="Rensa importerad lista (behåller sparade statusar)">
+              <i class="fa-solid fa-trash-can text-xs"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI-översikt -->
+        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          <button type="button" onclick="window.portalEvondosLicens.setTab('overdue')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'overdue' ? 'border-rose-500/70 ring-1 ring-rose-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-rose-500/60 transition">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🔴 Passerat 3 år</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums text-rose-500 dark:text-rose-400 mt-0.5">${cntOverdue} st</div>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.setTab('soon')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'soon' ? 'border-amber-500/70 ring-1 ring-amber-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-amber-500/60 transition">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🟡 Snart dags (${state.leadDays} dgr)</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums text-amber-500 dark:text-amber-400 mt-0.5">${cntSoon} st</div>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.filterByWorkInProgress()" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3 hover:border-sky-500/60 transition">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">📋 Planerad / Påbörjad</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums text-sky-500 dark:text-sky-400 mt-0.5">${cntInProgress} st</div>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.setTab('klar')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'klar' ? 'border-emerald-500/70 ring-1 ring-emerald-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-emerald-500/60 transition">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">✅ Klar (Förlängda)</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums text-emerald-500 dark:text-emerald-400 mt-0.5">${cntKlar} st</div>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.setTab('scrap')" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${state.activeTab === 'scrap' ? 'border-indigo-500/70 ring-1 ring-indigo-500/40' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-indigo-500/60 transition">
+            <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">🗂️ Skrotningskoder</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5">${cntScrap} st</div>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.openHalfScrapped()" class="text-left rounded-2xl bg-slate-50 dark:bg-slate-900/70 border ${cntHalfScrapped > 0 ? 'border-amber-500/50' : 'border-slate-200 dark:border-slate-700/80'} p-3 hover:border-amber-400 transition">
+            <div class="text-[11px] font-semibold text-amber-500 dark:text-amber-400">⚠️ Avvikelser (Rest &gt; 0)</div>
+            <div class="text-lg font-extrabold font-mono tabular-nums ${cntHalfScrapped > 0 ? 'text-amber-500 dark:text-amber-300' : 'text-emerald-400'} mt-0.5">${cntHalfScrapped} st</div>
+          </button>
+        </div>
+
+        <!-- Framförhållning -->
+        <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+              <i class="fa-solid fa-clock text-amber-400"></i>
+              <span>Framförhållning:</span>
+            </span>
+            <div class="flex flex-wrap items-center gap-1">
+              ${LEAD_PRESETS.map(p => `
+                <button type="button" onclick="window.portalEvondosLicens.setLeadDays(${p.days})"
+                  class="h-8 px-3 rounded-xl text-xs font-semibold border transition ${state.leadDays === p.days
+                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                  ${p.label}
+                </button>
+              `).join('')}
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 ml-1">
+              <span>Eget antal dgr:</span>
+              <input type="number" min="1" max="1095" value="${state.leadDays}"
+                onchange="window.portalEvondosLicens.setLeadDays(this.value)"
+                class="w-16 h-8 px-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-mono font-bold text-center text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+            </label>
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400">
+            Markerar 3-årsgräns senast <strong class="font-mono text-slate-800 dark:text-white">${toIsoDate(cutoff)}</strong>
+          </div>
+        </div>
+
+        <!-- Månadsprognos -->
+        ${months.length ? `
+          <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                <i class="fa-solid fa-calendar-days text-sky-400"></i>
+                <span>Månadsprognos – 3-årsgräns per månad (klicka för att filtrera)</span>
+              </span>
+              ${state.monthFilter ? `
+                <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('')" class="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition">
+                  Rensa månadsfilter (${esc(state.monthFilter)}) ×
+                </button>
+              ` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+              ${months.map(m => {
+                const active = state.monthFilter === m;
+                const info = byMonth[m];
+                const isPast = m <= toIsoDate(today).slice(0, 7);
+                return `
+                  <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('${m}')"
+                    class="px-2.5 py-1 rounded-xl text-xs font-mono border transition ${active
+                      ? 'bg-indigo-600 text-white border-indigo-500 font-bold'
+                      : isPast
+                        ? 'bg-rose-500/10 text-rose-500 dark:text-rose-300 border-rose-500/30 hover:border-rose-400'
+                        : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                    <span>${m}:</span> <strong>${info.total} st</strong>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Flikar + Filterrad -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200 dark:border-slate-700/80">
+              ${[
+                { id: 'overdue', label: `Passerat 3 år (${cntOverdue})` },
+                { id: 'soon', label: `Snart dags (${cntSoon})` },
+                { id: 'ok', label: `OK (${cntOk})` },
+                { id: 'klar', label: `Klar (${cntKlar})` },
+                { id: 'scrap', label: `Skrotningskoder (${cntScrap})` },
+                { id: 'all', label: `Alla / Hela listan (${all.length})` }
+              ].map(t => `
+                <button type="button" onclick="window.portalEvondosLicens.setTab('${t.id}')"
+                  class="h-8 px-3 rounded-xl text-xs font-semibold transition ${state.activeTab === t.id
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <select onchange="window.portalEvondosLicens.setArtFilter(this.value)"
+                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <option value="all" ${state.artFilter === 'all' ? 'selected' : ''}>Alla artiklar</option>
+                ${uniqueArts.map(a => `<option value="${esc(a)}" ${state.artFilter === a ? 'selected' : ''}>${esc(a)}${a === '83322' ? ' – E300' : a === '87613' ? ' – Anna' : ''}</option>`).join('')}
+              </select>
+
+              <select onchange="window.portalEvondosLicens.setIndividStatusFilter(this.value)"
+                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <option value="all" ${state.individStatusFilter === 'all' ? 'selected' : ''}>Alla individstatus</option>
+                ${uniqueIndStatus.map(s => `<option value="${esc(s)}" ${state.individStatusFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              </select>
+
+              <select onchange="window.portalEvondosLicens.setWorkStatusFilter(this.value)"
+                class="h-8 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <option value="all" ${state.workStatusFilter === 'all' ? 'selected' : ''}>Alla arbetsstatus</option>
+                ${WORK_STATUSES.map(ws => `<option value="${ws.id}" ${state.workStatusFilter === ws.id ? 'selected' : ''}>${ws.label}</option>`).join('')}
+              </select>
+
+              <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]"></i>
+                <input id="ev-search-input" type="text" value="${esc(state.searchQuery)}"
+                  oninput="window.portalEvondosLicens.setSearch(this.value)"
+                  placeholder="Sök individ, serienr, kod..."
+                  class="h-8 pl-8 pr-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white w-48 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Skrotningskoder chip-panel -->
+          ${state.activeTab === 'scrap' ? `
+            <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 p-3.5 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <i class="fa-solid fa-filter text-indigo-400"></i>
+                  <span>Välj skrotningskod att granska / kontrollera i annat system:</span>
+                </span>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-amber-500 dark:text-amber-300">
+                  <input type="checkbox" ${state.onlyHalfScrapped ? 'checked' : ''} onchange="window.portalEvondosLicens.setOnlyHalfScrapped(this.checked)" class="accent-amber-500 rounded cursor-pointer" />
+                  <span>⚠️ Visa bara avvikelser (har skrotningskod men ej skrotad / restvärde &gt; 0 kr)</span>
+                </label>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="window.portalEvondosLicens.setScrapFilter('ALL_SCRAP')"
+                  class="px-3 py-1 rounded-xl text-xs font-semibold border transition ${state.selectedScrap === 'ALL_SCRAP' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                  Alla skrotningskoder (${cntScrap})
+                </button>
+                ${Object.entries(scrapCounts).sort((a, b) => b[1] - a[1]).map(([code, cnt]) => `
+                  <button type="button" onclick="window.portalEvondosLicens.setScrapFilter('${esc(code)}')"
+                    class="px-3 py-1 rounded-xl text-xs font-semibold border transition ${state.selectedScrap === code ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
+                    ${esc(code)} (${cnt})
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Tabell -->
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 overflow-x-auto bg-slate-50/40 dark:bg-slate-900/50">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="bg-slate-100 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <tr>
+                <th class="py-2.5 px-3 whitespace-nowrap">3-årsstatus</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Licensstatus</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Individ</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Artikel</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Serienr</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Anskaffning → 3 år</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Individstatus</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Skrotningskod</th>
+                <th class="py-2.5 px-3 whitespace-nowrap text-right">Restvärde</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Notering</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/70 dark:divide-slate-800/80">
+              ${visibleRows.length ? visibleRows.map(x => {
+                const wsDef = getWorkStatusDef(x.workStatus);
+                let licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500">Saknar datum</span>';
+                if (x.workStatus === 'klar') {
+                  licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30">✅ Klar</span>';
+                } else if (x.diffDays !== null && x.diffDays <= 0) {
+                  licBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30 tabular-nums">🔴 ${Math.abs(x.diffDays)} dgr över</span>`;
+                } else if (x.diffDays !== null && x.diffDays <= state.leadDays) {
+                  licBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 tabular-nums">🟡 ${x.diffDays} dgr kvar</span>`;
+                } else if (x.diffDays !== null) {
+                  licBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 tabular-nums">🟢 ${x.diffDays} dgr kvar</span>`;
+                }
+
+                return `
+                  <tr class="hover:bg-slate-100/70 dark:hover:bg-slate-800/70 transition">
+                    <td class="py-2 px-3 whitespace-nowrap">${licBadge}</td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      <select onchange="window.portalEvondosLicens.setRowWorkStatus('${esc(x._key)}', '${esc(x.serienr)}', this.value)"
+                        class="h-7 px-2 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none ${wsDef.cls}">
+                        ${WORK_STATUSES.map(ws => `<option value="${ws.id}" ${x.workStatus === ws.id ? 'selected' : ''} class="bg-slate-900 text-white">${ws.label}</option>`).join('')}
+                      </select>
+                    </td>
+                    <td class="py-2 px-3 font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        <span>${esc(x.individ)}</span>
+                        <button type="button" onclick="window.portalEvondosLicens.copyCell('${esc(x.individ)}', this)"
+                          class="w-6 h-6 rounded-md bg-slate-200/70 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-400 flex items-center justify-center transition" title="Kopiera individnr">
+                          <i class="fa-regular fa-copy text-[10px]"></i>
+                        </button>
+                      </div>
+                    </td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${x.artikel === '87613' ? 'bg-sky-500/15 text-sky-400' : 'bg-indigo-500/15 text-indigo-400'}">${esc(x.artikel)}</span>
+                      <span class="text-[11px] text-slate-500 dark:text-slate-400 ml-1">${x.artikel === '83322' ? 'E300' : x.artikel === '87613' ? 'Anna' : ''}</span>
+                    </td>
+                    <td class="py-2 px-3 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        <span>${esc(x.serienr)}</span>
+                        ${x.serienr ? `
+                          <button type="button" onclick="window.portalEvondosLicens.copyCell('${esc(x.serienr)}', this)"
+                            class="w-6 h-6 rounded-md bg-slate-200/70 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-400 flex items-center justify-center transition" title="Kopiera serienr">
+                            <i class="fa-regular fa-copy text-[10px]"></i>
+                          </button>
+                        ` : ''}
+                      </div>
+                    </td>
+                    <td class="py-2 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      ${esc(x.anskaffningsdatum || '–')} <span class="text-slate-400">→</span> <strong class="text-slate-900 dark:text-white">${esc(x.dueDate || '–')}</strong>
+                    </td>
+                    <td class="py-2 px-3 whitespace-nowrap text-slate-700 dark:text-slate-200">${esc(x.individstatus)}</td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      <span class="${x.hasScrapCode ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-400'}">${esc(x.skrotningskod || '–')}</span>
+                      ${x.isHalfScrapped ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 dark:text-amber-300 border border-amber-500/30 text-[10px] font-bold" title="Har skrotningskod men står ej som Skrotad eller har Restvärde > 0 kr">⚠️ Kontrollera</span>` : ''}
+                    </td>
+                    <td class="py-2 px-3 font-mono tabular-nums text-right whitespace-nowrap text-slate-800 dark:text-slate-100">${fmtKr(x.restvarde)}</td>
+                    <td class="py-2 px-3 whitespace-nowrap">
+                      <input type="text" value="${esc(x.note)}" placeholder="Notering..."
+                        onchange="window.portalEvondosLicens.setRowNote('${esc(x._key)}', '${esc(x.serienr)}', this.value)"
+                        class="w-32 h-7 px-2 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `
+                <tr>
+                  <td colspan="10" class="py-10 text-center text-slate-500 dark:text-slate-400">
+                    Inga maskiner matchar aktuellt filter.
+                  </td>
+                </tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Sidindelning + Restvärdesumma -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div id="ev-pagination-wrap" class="flex-1"></div>
+          <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-xl">
+            💰 Summa restvärde i vyn: <strong class="font-mono text-slate-900 dark:text-white ml-1">${fmtKr(totalRestvarde)}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+
+    // Rendera portalens gemensamma sidindelning (inkl. "Visa rader: Alla")
+    const pagWrap = document.getElementById('ev-pagination-wrap');
+    if (pagWrap && window.portalPagination && typeof window.portalPagination.renderBarHtml === 'function') {
+      pagWrap.innerHTML = window.portalPagination.renderBarHtml({
+        total: pag.total,
+        page: pag.page,
+        totalPages: pag.totalPages,
+        start: pag.start,
+        end: pag.end,
+        pageSize: state.pageSize,
+        onPage: 'window.portalEvondosLicens.setPage',
+        onSize: 'window.portalEvondosLicens.setPageSize'
+      });
+    } else if (pagWrap) {
+      pagWrap.innerHTML = `<span class="text-xs text-slate-400">Visar ${visibleRows.length} av ${filtered.length} maskiner</span>`;
+    }
+  }
+
+  function bindDropzone() {
+    const dz = document.getElementById('ev-dropzone');
+    if (!dz) return;
+    dz.addEventListener('dragover', e => {
+      e.preventDefault();
+      dz.classList.add('border-indigo-400', 'bg-indigo-500/5');
+    });
+    dz.addEventListener('dragleave', () => {
+      dz.classList.remove('border-indigo-400', 'bg-indigo-500/5');
+    });
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('border-indigo-400', 'bg-indigo-500/5');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) readUploadedFile(file);
+    });
+  }
+
+  function readUploadedFile(file) {
+    if (!file) return;
+    if (typeof window.XLSX === 'undefined') {
+      if (typeof window.showToast === 'function') window.showToast('Excel-biblioteket (XLSX) saknas.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = window.XLSX.read(data, { type: 'array' });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const aoa = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
+        const { records, skippedGapRows } = parseCrystalAoa(aoa);
+        if (!records.length) {
+          if (typeof window.showToast === 'function') window.showToast('Hittade inga maskinrader i filen.');
+          return;
+        }
+        state.fileName = file.name;
+        state.importedAt = new Date().toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
+        state.skippedGapRows = skippedGapRows;
+        state.records = records;
+        state.currentPage = 1;
+        state.monthFilter = '';
+        saveImportData();
+        render();
+        if (typeof window.showToast === 'function') {
+          window.showToast(`Importerade ${records.length} maskiner (${skippedGapRows} Crystal-gap bortrensade)!`);
+        }
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa Crystal-filen: ' + (err?.message || 'Okänt fel'));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function buildExportSheets(all, leadDays) {
+    const headers = [
+      '3-årsstatus',
+      'Licensstatus',
+      'Individ',
+      'Artikel',
+      'Artikel benämning',
+      'Serienr',
+      'Anskaffningsdatum',
+      '3-årsdatum',
+      'Dagar kvar',
+      'Individstatus',
+      'Skrotningskod',
+      'Avvikelse skrot',
+      'Restvärde (kr)',
+      'Notering'
+    ];
+
+    const toRow = x => [
+      x.bucket === 'klar' ? 'Klar' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
+      getWorkStatusDef(x.workStatus).label,
+      x.individ,
+      x.artikel,
+      x.benamning,
+      x.serienr,
+      x.anskaffningsdatum,
+      x.dueDate,
+      x.diffDays !== null ? x.diffDays : '',
+      x.individstatus,
+      x.skrotningskod,
+      x.isHalfScrapped ? 'Kontrollera (ej skrotad / restvärde > 0)' : '',
+      x.restvarde,
+      x.note
+    ];
+
+    const colWidths = [16, 14, 18, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
+
+    const overdue = all.filter(x => x.bucket === 'overdue');
+    const soon = all.filter(x => x.bucket === 'soon');
+    const inProg = all.filter(x => x.workStatus === 'planerad' || x.workStatus === 'paborjad');
+    const scrap = all.filter(x => x.hasScrapCode);
+
+    const sheets = [];
+    if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
+    if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
+    if (inProg.length) sheets.push({ name: 'Planerad & Påbörjad', headers, rows: inProg.map(toRow), colWidths });
+    if (scrap.length) sheets.push({ name: 'Skrotningskoder', headers, rows: scrap.map(toRow), colWidths });
+    sheets.push({ name: 'Alla rensade', headers, rows: all.map(toRow), colWidths });
+
+    return sheets;
+  }
+
+  // ==================== PUBLIKT API ====================
+  const api = {
+    init() {
+      if (!state.initialized) {
+        state.initialized = true;
+        render();
+      }
+    },
+
+    onTabActivated() {
+      this.init();
+      render();
+    },
+
+    handleFileInput(event) {
+      const file = event?.target?.files?.[0];
+      if (file) readUploadedFile(file);
+      if (event?.target) event.target.value = '';
+    },
+
+    clearImport() {
+      if (!confirm('Rensa den importerade listan? (Dina sparade statusar och noteringar finns kvar inför nästa import.)')) return;
+      state.records = [];
+      state.fileName = '';
+      state.importedAt = '';
+      state.skippedGapRows = 0;
+      saveImportData();
+      render();
+    },
+
+    setLeadDays(days) {
+      const n = Math.max(1, Math.min(1095, parseInt(days, 10) || 30));
+      state.leadDays = n;
+      state.currentPage = 1;
+      saveSettings();
+      render();
+    },
+
+    setTab(tab) {
+      state.activeTab = tab;
+      state.currentPage = 1;
+      render();
+    },
+
+    filterByWorkInProgress() {
+      state.activeTab = 'all';
+      state.workStatusFilter = state.workStatusFilter === 'planerad' ? 'paborjad' : 'planerad';
+      state.currentPage = 1;
+      render();
+    },
+
+    openHalfScrapped() {
+      state.activeTab = 'scrap';
+      state.selectedScrap = 'ALL_SCRAP';
+      state.onlyHalfScrapped = true;
+      state.currentPage = 1;
+      render();
+    },
+
+    setMonthFilter(month) {
+      state.monthFilter = state.monthFilter === month ? '' : month;
+      state.currentPage = 1;
+      render();
+    },
+
+    setArtFilter(val) {
+      state.artFilter = val;
+      state.currentPage = 1;
+      render();
+    },
+
+    setIndividStatusFilter(val) {
+      state.individStatusFilter = val;
+      state.currentPage = 1;
+      render();
+    },
+
+    setWorkStatusFilter(val) {
+      state.workStatusFilter = val;
+      state.currentPage = 1;
+      render();
+    },
+
+    setScrapFilter(val) {
+      state.selectedScrap = val;
+      state.currentPage = 1;
+      render();
+    },
+
+    setOnlyHalfScrapped(checked) {
+      state.onlyHalfScrapped = Boolean(checked);
+      state.currentPage = 1;
+      render();
+    },
+
+    setSearch(val) {
+      state.searchQuery = val;
+      state.currentPage = 1;
+      render();
+      const inp = document.getElementById('ev-search-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    },
+
+    setPage(page) {
+      state.currentPage = Math.max(1, parseInt(page, 10) || 1);
+      render();
+    },
+
+    setPageSize(size) {
+      state.pageSize = size === 'all' ? 'all' : (parseInt(size, 10) || 25);
+      state.currentPage = 1;
+      if (window.portalPagination && typeof window.portalPagination.setPageSize === 'function') {
+        window.portalPagination.setPageSize('evondosLicens', state.pageSize);
+      }
+      render();
+    },
+
+    setRowWorkStatus(key, serienr, newStatus) {
+      if (!WORK_STATUSES.some(s => s.id === newStatus)) return;
+      const existing = state.tracking[key] || {};
+      const entry = {
+        ...existing,
+        status: newStatus,
+        updatedAt: new Date().toISOString().slice(0, 10)
+      };
+      state.tracking[key] = entry;
+      if (serienr) state.tracking[`SER:${serienr}`] = entry;
+      saveTracking();
+      render();
+    },
+
+    setRowNote(key, serienr, noteText) {
+      const existing = state.tracking[key] || { status: 'ej_paborjad' };
+      const entry = {
+        ...existing,
+        note: String(noteText ?? '').trim(),
+        updatedAt: new Date().toISOString().slice(0, 10)
+      };
+      state.tracking[key] = entry;
+      if (serienr) state.tracking[`SER:${serienr}`] = entry;
+      saveTracking();
+    },
+
+    async copyCell(val, btn) {
+      const ok = await copyToClipboard(val);
+      if (ok && btn) {
+        const orig = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-check text-[10px] text-emerald-400"></i>';
+        setTimeout(() => { btn.innerHTML = orig; }, 1000);
+      }
+    },
+
+    openExportPreview() {
+      const all = getEnrichedAll();
+      if (!all.length) return;
+      const sheets = buildExportSheets(all, state.leadDays);
+      const outName = `Evondos_Licens_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+      if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+        window.portalExportPreview.open({
+          title: 'Förhandsvisning inför export – Evondos Licens',
+          fileName: outName,
+          sheets
+        });
+      } else if (typeof window.XLSX !== 'undefined') {
+        const wb = window.XLSX.utils.book_new();
+        sheets.forEach(s => {
+          const ws = window.XLSX.utils.aoa_to_sheet([s.headers, ...s.rows]);
+          window.XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+        });
+        window.XLSX.writeFile(wb, outName);
+      }
+    },
+
+    // --- Backup ---
+    getBackupData() {
+      return {
+        fileName: state.fileName,
+        importedAt: state.importedAt,
+        skippedGapRows: state.skippedGapRows,
+        records: state.records,
+        tracking: state.tracking,
+        leadDays: state.leadDays
+      };
+    },
+
+    restoreBackupData(data) {
+      if (!data || typeof data !== 'object') return;
+      if (Array.isArray(data.records)) {
+        state.records = data.records;
+        state.fileName = data.fileName || '';
+        state.importedAt = data.importedAt || '';
+        state.skippedGapRows = data.skippedGapRows || 0;
+        saveImportData();
+      }
+      if (data.tracking && typeof data.tracking === 'object') {
+        state.tracking = data.tracking;
+        saveTracking();
+      }
+      if (Number(data.leadDays) > 0) {
+        state.leadDays = Number(data.leadDays);
+        saveSettings();
+      }
+      if (state.initialized) render();
+    },
+
+    _test: {
+      parseCrystalDate,
+      addYearsIso,
+      parseCurrency,
+      parseCrystalAoa,
+      enrichRecord,
+      buildExportSheets
+    }
+  };
+
+  window.portalEvondosLicens = api;
+})();

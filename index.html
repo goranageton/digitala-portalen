@@ -303,6 +303,10 @@
           <i class="fa-solid fa-shield-halved text-amber-400"></i>
           <span>Garanti</span>
         </button>
+        <button type="button" onclick="switchTab('evondosLicens')" id="tab-evondosLicens" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
+          <i class="fa-solid fa-calendar-check text-emerald-400"></i>
+          <span>Evondos Licens</span>
+        </button>
         <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
           <i class="fa-solid fa-chart-column"></i>
           <span>Antal rekondade</span>
@@ -938,6 +942,11 @@
 
         <div id="convert-preview-body" class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-2xl border border-slate-200 dark:border-slate-700 max-h-[calc(100vh-290px)]"></div>
       </div>
+    </section>
+
+    <!-- ==================== VY: EVONDOS LICENS (3-ÅRSBEVAKNING) ==================== -->
+    <section id="view-evondosLicens" class="hidden space-y-4">
+      <div id="evondos-licens-root"></div>
     </section>
 
     <!-- ==================== VY: SPEL (KEMI-LABBET VÄTSKE-PUZZLE) ==================== -->
@@ -3046,7 +3055,7 @@
         document.body.classList.remove('portal-game-active');
       }
 
-      ['links', 'guides', 'notes', 'inventory', 'garanti', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -3058,6 +3067,8 @@
           } else if (t === 'garanti') {
             window.portalGaranti?.render();
             setTimeout(() => document.getElementById('garanti-scan-input')?.focus(), 80);
+          } else if (t === 'evondosLicens') {
+            window.portalEvondosLicens?.onTabActivated();
           } else if (t === 'rekondCount') {
             renderRekondCountPivot();
           } else if (t === 'lagerkontroll') {
@@ -3739,7 +3750,10 @@
 
     // ==================== BACKUP EXPORT / IMPORT ====================
     function exportBackupJSON() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const payload = Object.assign({}, state, {
+        evondosLicens: window.portalEvondosLicens?.getBackupData?.() || null
+      });
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -3761,6 +3775,7 @@
           if (imported.guides) state.guides = imported.guides;
           if (imported.notes) state.notes = imported.notes;
           if (imported.inventory) state.inventory = imported.inventory;
+          if (imported.evondosLicens) window.portalEvondosLicens?.restoreBackupData?.(imported.evondosLicens);
           await saveState();
           renderAll();
           showToast('Säkerhetskopia importerad!');
@@ -8992,6 +9007,7 @@
       { id: 'redigera-katalog', label: 'Redigera katalog', icon: 'fa-pen-to-square', tone: 'indigo', run: () => { switchTab('inventory'); openSparePartsModal('edit'); } },
       { id: 'klistra-flera', label: 'Klistra in flera', icon: 'fa-paste', tone: 'default', run: () => { switchTab('inventory'); openBatchScanModal(); } },
       { id: 'garanti', label: 'Garantiutbyte', icon: 'fa-shield-halved', tone: 'amber', run: () => switchTab('garanti') },
+      { id: 'evondos-licens', label: 'Evondos Licens', icon: 'fa-calendar-check', tone: 'emerald', run: () => switchTab('evondosLicens') },
       { id: 'lagerkontroll', label: 'Lagerkontroll', icon: 'fa-clipboard-check', tone: 'emerald', run: () => switchTab('lagerkontroll') },
       { id: 'antal-rekond', label: 'Antal rekondade', icon: 'fa-chart-column', tone: 'default', run: () => switchTab('rekondCount') },
       { id: 'konvertera', label: 'Konvertera fil', icon: 'fa-arrows-rotate', tone: 'default', run: () => switchTab('convert') },
@@ -9137,6 +9153,9 @@
 
   <!-- ==================== GARANTIÄRENDEN & ERSÄTTNING ==================== -->
   <script src="garanti/garanti.js"></script>
+
+  <!-- ==================== EVONDOS LICENS (3-ÅRSBEVAKNING) ==================== -->
+  <script src="evondos/evondos-licens.js"></script>
 
   <!-- ==================== LAGERKONTROLL & INVENTERING ==================== -->
   <script src="lagerkontroll/lagerkontroll.js"></script>
