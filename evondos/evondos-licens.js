@@ -336,10 +336,9 @@
     records: Array.isArray(savedData?.records) ? savedData.records : [],
     tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
     leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
-    activeTab: 'overdue', // 'overdue' | 'soon' | 'in_progress' | 'klar' | 'scrap' | 'anomalies' | 'all'
+    activeTab: 'overdue', // 'overdue' | 'soon' | 'in_progress' | 'klar' | 'all'
     showMonthPanel: false,
-    selectedScrap: 'ALL_SCRAP',
-    onlyHalfScrapped: false,
+    scrapFilter: 'all', // 'all' | 'HAS_SCRAP' | 'ANOMALIES' | 'NO_SCRAP' | <exact skrotningskod>
     monthFilter: '',
     artFilter: 'all',
     individStatusFilter: 'all',
@@ -372,6 +371,14 @@
     return state.records.map(r => enrichRecord(r, state.tracking, state.leadDays, today));
   }
 
+  function matchesScrapFilter(x, scrapFilter) {
+    if (scrapFilter === 'all') return true;
+    if (scrapFilter === 'HAS_SCRAP') return x.hasScrapCode;
+    if (scrapFilter === 'ANOMALIES') return x.isHalfScrapped;
+    if (scrapFilter === 'NO_SCRAP') return !x.hasScrapCode;
+    return x.skrotningskod === scrapFilter;
+  }
+
   function getFiltered(all) {
     const q = state.searchQuery.trim().toLowerCase();
     return all.filter(x => {
@@ -379,13 +386,8 @@
       if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
       if (state.activeTab === 'in_progress' && !(x.workStatus === 'planerad' || x.workStatus === 'paborjad')) return false;
       if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
-      if (state.activeTab === 'anomalies' && !x.isHalfScrapped) return false;
-      if (state.activeTab === 'scrap') {
-        if (!x.hasScrapCode) return false;
-        if (state.selectedScrap !== 'ALL_SCRAP' && x.skrotningskod !== state.selectedScrap) return false;
-        if (state.onlyHalfScrapped && !x.isHalfScrapped) return false;
-      }
 
+      if (!matchesScrapFilter(x, state.scrapFilter)) return false;
       if (state.monthFilter && x.dueMonth !== state.monthFilter) return false;
       if (state.artFilter !== 'all' && x.artikel !== state.artFilter) return false;
       if (state.individStatusFilter !== 'all' && x.individstatus !== state.individStatusFilter) return false;
@@ -415,6 +417,13 @@
     });
   }
 
+  function getScrapFilterLabel(val) {
+    if (val === 'HAS_SCRAP') return 'Alla med skrotningskod';
+    if (val === 'ANOMALIES') return '⚠️ Bara avvikelser';
+    if (val === 'NO_SCRAP') return 'Ej skrotad / utan kod';
+    return val;
+  }
+
   function getActiveFilterBadges() {
     const badges = [];
     if (state.monthFilter) {
@@ -442,16 +451,10 @@
         clearJs: "window.portalEvondosLicens.setWorkStatusFilter('all')"
       });
     }
-    if (state.activeTab === 'scrap' && state.selectedScrap !== 'ALL_SCRAP') {
+    if (state.scrapFilter !== 'all') {
       badges.push({
-        label: `Skrotningskod: ${state.selectedScrap}`,
-        clearJs: "window.portalEvondosLicens.setScrapFilter('ALL_SCRAP')"
-      });
-    }
-    if (state.activeTab === 'scrap' && state.onlyHalfScrapped) {
-      badges.push({
-        label: 'Bara avvikelser',
-        clearJs: 'window.portalEvondosLicens.setOnlyHalfScrapped(false)'
+        label: `Skrotningskod: ${getScrapFilterLabel(state.scrapFilter)}`,
+        clearJs: "window.portalEvondosLicens.setScrapFilter('all')"
       });
     }
     if (state.searchQuery.trim()) {
@@ -473,10 +476,6 @@
         return { title: 'Planerad / Påbörjad', desc: 'Maskiner där licensförlängning är planerad eller påbörjad.' };
       case 'klar':
         return { title: 'Klar (Förlängda)', desc: 'Maskiner markerade som Klar. Du kan ändra tillbaka status när som helst.' };
-      case 'scrap':
-        return { title: 'Skrotningskoder', desc: 'Alla maskiner med registrerad skrotningskod – filtrera per kod nedan.' };
-      case 'anomalies':
-        return { title: 'Avvikelser (Kontrollera)', desc: 'Maskiner med skrotningskod som inte står som Skrotad eller har Restvärde > 0 kr.' };
       default:
         return { title: 'Alla / Hela listan', desc: 'Samtliga maskiner i Crystal-rapporten (inkl. skrotade och klara).' };
     }
@@ -619,26 +618,6 @@
         numCls: 'text-emerald-500 dark:text-emerald-400'
       },
       {
-        id: 'scrap',
-        icon: '🗂️',
-        title: 'Skrotningskoder',
-        count: cntScrap,
-        sub: 'Med skrotkod',
-        activeCls: 'border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500/40',
-        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-indigo-500/60',
-        numCls: 'text-slate-900 dark:text-white'
-      },
-      {
-        id: 'anomalies',
-        icon: '⚠️',
-        title: 'Avvikelser',
-        count: cntHalfScrapped,
-        sub: 'Ej skrotad / Rest > 0',
-        activeCls: 'border-amber-400 bg-amber-500/15 ring-1 ring-amber-400/50',
-        idleCls: cntHalfScrapped > 0 ? 'border-amber-500/50 hover:border-amber-400' : 'border-slate-200 dark:border-slate-700/80 hover:border-amber-400',
-        numCls: cntHalfScrapped > 0 ? 'text-amber-500 dark:text-amber-300' : 'text-emerald-400'
-      },
-      {
         id: 'all',
         icon: '📋',
         title: 'Alla maskiner',
@@ -662,7 +641,6 @@
               <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate">Evondos Licens (3-årsbevakning)</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Fil: <strong class="text-slate-700 dark:text-slate-200">${esc(state.fileName)}</strong>
-                ${state.skippedGapRows ? ` • <span class="text-emerald-500 dark:text-emerald-400">${state.skippedGapRows} Crystal-gap bortrensade</span>` : ''}
                 ${state.importedAt ? ` • Importerad ${esc(state.importedAt)}` : ''}
               </p>
             </div>
@@ -687,8 +665,8 @@
           </div>
         </div>
 
-        <!-- LAGER 1: ENDA VY-RADEN (Kort = flikar, inga dubbla knappar!) -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-2">
+        <!-- LAGER 1: 5 RENA VYKORT (Kort = flikar, inga dubbla knappar!) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
           ${viewCards.map(c => {
             const isActive = state.activeTab === c.id;
             return `
@@ -782,7 +760,7 @@
           ` : ''}
 
           <!-- Rad B: Alla filter samlade och tydligt märkta -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
             <label class="block">
               <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Artikel</span>
               <select onchange="window.portalEvondosLicens.setArtFilter(this.value)"
@@ -807,6 +785,20 @@
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
                 <option value="all" ${state.workStatusFilter === 'all' ? 'selected' : ''}>Alla licensstatus</option>
                 ${WORK_STATUSES.map(ws => `<option value="${ws.id}" ${state.workStatusFilter === ws.id ? 'selected' : ''}>${ws.label}</option>`).join('')}
+              </select>
+            </label>
+
+            <label class="block">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Skrotningskod</span>
+              <select onchange="window.portalEvondosLicens.setScrapFilter(this.value)"
+                class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                <option value="all" ${state.scrapFilter === 'all' ? 'selected' : ''}>Alla</option>
+                <option value="HAS_SCRAP" ${state.scrapFilter === 'HAS_SCRAP' ? 'selected' : ''}>Alla med skrotningskod (${cntScrap} st)</option>
+                <option value="ANOMALIES" ${state.scrapFilter === 'ANOMALIES' ? 'selected' : ''}>⚠️ Bara avvikelser (${cntHalfScrapped} st)</option>
+                <option value="NO_SCRAP" ${state.scrapFilter === 'NO_SCRAP' ? 'selected' : ''}>Ej skrotad / utan kod (${all.length - cntScrap} st)</option>
+                ${Object.entries(scrapCounts).sort((a, b) => b[1] - a[1]).map(([code, cnt]) =>
+                  `<option value="${esc(code)}" ${state.scrapFilter === code ? 'selected' : ''}>${esc(code)} (${cnt} st)</option>`
+                ).join('')}
               </select>
             </label>
 
@@ -848,34 +840,6 @@
                 class="h-7 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 dark:text-rose-300 border border-rose-500/30 text-[11px] font-bold transition">
                 Rensa alla filter
               </button>
-            </div>
-          ` : ''}
-
-          <!-- Skrotningskoder chip-panel (endast när man valt vyn Skrotningskoder) -->
-          ${state.activeTab === 'scrap' ? `
-            <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                  <i class="fa-solid fa-filter text-indigo-400"></i>
-                  <span>Välj skrotningskod att kontrollera:</span>
-                </span>
-                <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-amber-500 dark:text-amber-300">
-                  <input type="checkbox" ${state.onlyHalfScrapped ? 'checked' : ''} onchange="window.portalEvondosLicens.setOnlyHalfScrapped(this.checked)" class="accent-amber-500 rounded cursor-pointer" />
-                  <span>⚠️ Visa bara avvikelser</span>
-                </label>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" onclick="window.portalEvondosLicens.setScrapFilter('ALL_SCRAP')"
-                  class="px-3 py-1 rounded-xl text-xs font-semibold border transition ${state.selectedScrap === 'ALL_SCRAP' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
-                  Alla skrotningskoder (${cntScrap})
-                </button>
-                ${Object.entries(scrapCounts).sort((a, b) => b[1] - a[1]).map(([code, cnt]) => `
-                  <button type="button" onclick="window.portalEvondosLicens.setScrapFilter('${esc(code)}')"
-                    class="px-3 py-1 rounded-xl text-xs font-semibold border transition ${state.selectedScrap === code ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-indigo-400'}">
-                    ${esc(code)} (${cnt})
-                  </button>
-                `).join('')}
-              </div>
             </div>
           ` : ''}
         </div>
@@ -1059,7 +1023,7 @@
         saveImportData();
         render();
         if (typeof window.showToast === 'function') {
-          window.showToast(`Importerade ${records.length} maskiner (${skippedGapRows} Crystal-gap bortrensade)!`);
+          window.showToast(`Importerade ${records.length} maskiner!`);
         }
       } catch (err) {
         if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa Crystal-filen: ' + (err?.message || 'Okänt fel'));
@@ -1163,10 +1127,7 @@
       // Rensa krockande delfilter automatiskt så klickat kort alltid visar sina maskiner direkt
       state.monthFilter = '';
       state.workStatusFilter = 'all';
-      if (tab !== 'scrap') {
-        state.selectedScrap = 'ALL_SCRAP';
-        state.onlyHalfScrapped = false;
-      }
+      state.scrapFilter = 'all';
       state.currentPage = 1;
       render();
     },
@@ -1181,7 +1142,10 @@
     },
 
     openHalfScrapped() {
-      this.setTab('anomalies');
+      state.activeTab = 'all';
+      state.scrapFilter = 'ANOMALIES';
+      state.currentPage = 1;
+      render();
     },
 
     setMonthFilter(month) {
@@ -1230,26 +1194,27 @@
       render();
     },
 
+    setScrapFilter(val) {
+      state.scrapFilter = val || 'all';
+      // Om nuvarande vy ger 0 träffar med vald skrotningskod men det finns träffar i hela listan, byt automatiskt till "Alla"
+      if (state.scrapFilter !== 'all' && state.activeTab !== 'all') {
+        const all = getEnrichedAll();
+        const inCurrent = getFiltered(all).length;
+        if (inCurrent === 0 && all.some(x => matchesScrapFilter(x, state.scrapFilter))) {
+          state.activeTab = 'all';
+        }
+      }
+      state.currentPage = 1;
+      render();
+    },
+
     clearAllFilters() {
       state.monthFilter = '';
       state.artFilter = 'all';
       state.individStatusFilter = 'all';
       state.workStatusFilter = 'all';
+      state.scrapFilter = 'all';
       state.searchQuery = '';
-      state.selectedScrap = 'ALL_SCRAP';
-      state.onlyHalfScrapped = false;
-      state.currentPage = 1;
-      render();
-    },
-
-    setScrapFilter(val) {
-      state.selectedScrap = val;
-      state.currentPage = 1;
-      render();
-    },
-
-    setOnlyHalfScrapped(checked) {
-      state.onlyHalfScrapped = Boolean(checked);
       state.currentPage = 1;
       render();
     },

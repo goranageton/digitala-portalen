@@ -47,7 +47,7 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   De överflödiga titelrader (rad 1–6), tomrader och upprepade sidbrytningsrubriker som Crystal Reports lägger in ungefär var 30:e rad i Excel-exporten. Rensas bort automatiskt vid import och export.
 
 - **Vykort (huvudvyer)**  
-  Den enda översta menyraden i *Evondos Licens* som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *Pågår / Planerad*, *Klar*, *Skrotningskoder*, *Avvikelser*, *Alla maskiner*). Att byta vykort rensar automatiskt krockande månads- och licensstatusfilter.
+  Den enda översta menyraden i *Evondos Licens* med 5 tydliga kort som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *Pågår / Planerad*, *Klar*, *Alla maskiner*). Att byta vykort rensar automatiskt krockande delfilter.
 
 - **Aktiva filter**  
-  Synlig rad med avtagbara filterbrickor samt **Rensa alla filter**-knapp som visas så fort något filter (artikel, individstatus, licensstatus, 3-årsmånad, skrotningskod eller sökning) begränsar tabellen.
+  Synlig rad med avtagbara filterbrickor samt **Rensa alla filter**-knapp som visas så fort något filter (artikel, individstatus, licensstatus, skrotningskod/avvikelser, 3-årsmånad eller sökning) begränsar tabellen.
