@@ -374,7 +374,8 @@
 
     const hasScrapCode = Boolean(rec.skrotningskod && rec.skrotningskod.toLowerCase() !== 'ej skrotad');
     const isScrappedStatus = rec.individstatus.toLowerCase() === 'skrotad';
-    const isOnLager = String(rec.individstatus || '').trim().toLowerCase() === LAGER_INDIVID_STATUS;
+    const isOnLager = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE
+      && String(rec.individstatus || '').trim().toLowerCase() === LAGER_INDIVID_STATUS;
     const isHalfScrapped = hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
 
     let bucket = 'ok';
@@ -608,7 +609,7 @@
       case 'soon':
         return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Maskiner som når 3-årsgränsen inom vald framförhållning.' };
       case 'lager':
-        return { title: 'På lager (Individen finns på lager)', desc: 'Alla aktiva maskiner som har individstatus "Individen finns på lager".' };
+        return { title: 'På lager (Individen finns på lager)', desc: 'Ej klarmarkerade maskiner med individstatus "Individen finns på lager" (exkl. 90526 och Klar).' };
       case 'klar':
         return { title: 'Klar (90526)', desc: 'Maskiner förlängda på artikel 90526 (från Crystal eller manuellt klarmarkerade med nytt ID).' };
       case 'klar_behall':
@@ -1580,9 +1581,9 @@
       // Förhindra krockar mellan Licensstatus-dropdown och nuvarande vykort
       if (isDeletedStatus(val)) {
         state.activeTab = 'all';
-      } else if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'klar_behall')) {
+      } else if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'lager' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';
-      } else if (val === 'klar_behall' && (state.activeTab === 'overdue' || state.activeTab === 'soon')) {
+      } else if (val === 'klar_behall' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'lager')) {
         state.activeTab = 'all';
       } else if (val !== 'all' && !isKlarStatus(val) && (state.activeTab === 'klar' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';
