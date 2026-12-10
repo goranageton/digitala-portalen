@@ -27,6 +27,7 @@
   const RENEWAL_ARTICLE = '90526';
   const RENEWAL_BENAMNING = 'Licensförlängning Evondos';
   const LAGER_INDIVID_STATUS = 'individen finns på lager';
+  const UTHYRD_INDIVID_STATUS = 'uthyrd';
 
   const LEAD_PRESETS = [
     { days: 14, label: '14 dgr' },
@@ -374,8 +375,9 @@
 
     const hasScrapCode = Boolean(rec.skrotningskod && rec.skrotningskod.toLowerCase() !== 'ej skrotad');
     const isScrappedStatus = rec.individstatus.toLowerCase() === 'skrotad';
-    const isOnLager = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE
-      && String(rec.individstatus || '').trim().toLowerCase() === LAGER_INDIVID_STATUS;
+    const normIndStatus = String(rec.individstatus || '').trim().toLowerCase();
+    const isUthyrd = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === UTHYRD_INDIVID_STATUS;
+    const isOnLager = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === LAGER_INDIVID_STATUS;
     const isHalfScrapped = hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
 
     let bucket = 'ok';
@@ -407,6 +409,7 @@
       isManualKlarBehall,
       isDeleted,
       isRenewed,
+      isUthyrd,
       isOnLager,
       klarYear,
       missingSerienrOnKlar,
@@ -455,7 +458,7 @@
     records: Array.isArray(savedData?.records) ? savedData.records : [],
     tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
     leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
-    activeTab: 'overdue', // 'overdue' | 'soon' | 'lager' | 'klar' | 'klar_behall' | 'all'
+    activeTab: 'overdue', // 'overdue' | 'soon' | 'uthyrd' | 'lager' | 'klar' | 'klar_behall' | 'all'
     showMonthPanel: false,
     scrapFilter: 'all', // 'all' | 'HAS_SCRAP' | 'ANOMALIES' | 'NO_SCRAP' | <exact skrotningskod>
     monthFilter: '',
@@ -508,6 +511,7 @@
         if (x.isDeleted) return false;
         if (state.activeTab === 'overdue' && x.bucket !== 'overdue') return false;
         if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
+        if (state.activeTab === 'uthyrd' && !x.isUthyrd) return false;
         if (state.activeTab === 'lager' && !x.isOnLager) return false;
         if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
         if (state.activeTab === 'klar_behall' && x.bucket !== 'klar_behall') return false;
@@ -608,6 +612,8 @@
         return { title: 'Passerat 3 år', desc: 'Maskiner vars 3-årsgräns har passerats och som inte är markerade som Klar.' };
       case 'soon':
         return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Maskiner som når 3-årsgränsen inom vald framförhållning.' };
+      case 'uthyrd':
+        return { title: 'Uthyrd', desc: 'Ej klarmarkerade maskiner med individstatus "Uthyrd" (exkl. 90526 och Klar).' };
       case 'lager':
         return { title: 'På lager (Individen finns på lager)', desc: 'Ej klarmarkerade maskiner med individstatus "Individen finns på lager" (exkl. 90526 och Klar).' };
       case 'klar':
@@ -680,6 +686,7 @@
     const cntDeleted = all.length - activeAll.length;
     const cntOverdue = activeAll.filter(x => x.bucket === 'overdue').length;
     const cntSoon = activeAll.filter(x => x.bucket === 'soon').length;
+    const cntUthyrd = activeAll.filter(x => x.isUthyrd).length;
     const cntLager = activeAll.filter(x => x.isOnLager).length;
     const cntKlar = activeAll.filter(x => x.bucket === 'klar').length;
     const cntKlarBehall = activeAll.filter(x => x.bucket === 'klar_behall').length;
@@ -746,6 +753,16 @@
         activeCls: 'border-amber-500 bg-amber-500/15 ring-1 ring-amber-500/40',
         idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-amber-500/60',
         numCls: 'text-amber-500 dark:text-amber-400'
+      },
+      {
+        id: 'uthyrd',
+        icon: '🏠',
+        title: 'Uthyrd',
+        count: cntUthyrd,
+        sub: 'Uthyrda maskiner',
+        activeCls: 'border-violet-500 bg-violet-500/15 ring-1 ring-violet-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-violet-500/60',
+        numCls: 'text-violet-500 dark:text-violet-400'
       },
       {
         id: 'lager',
@@ -839,8 +856,8 @@
           </div>
         </div>
 
-        <!-- LAGER 1: 6 RENA VYKORT (Kort = flikar, inga dubbla knappar!) -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <!-- LAGER 1: 7 RENA VYKORT (Kort = flikar, inga dubbla knappar!) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
           ${viewCards.map(c => {
             const isActive = state.activeTab === c.id;
             return `
@@ -1452,12 +1469,14 @@
 
     const overdue = active.filter(x => x.bucket === 'overdue');
     const soon = active.filter(x => x.bucket === 'soon');
+    const uthyrd = active.filter(x => x.isUthyrd);
     const lager = active.filter(x => x.isOnLager);
     const scrap = active.filter(x => x.hasScrapCode);
 
     const sheets = [];
     if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
+    if (uthyrd.length) sheets.push({ name: 'Uthyrd', headers, rows: uthyrd.map(toRow), colWidths });
     if (lager.length) sheets.push({ name: 'På lager', headers, rows: lager.map(toRow), colWidths });
     if (klar90526.length) sheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
     if (klarBehall.length) sheets.push({ name: 'Klar (behåll ID) Lager 87', headers, rows: klarBehall.map(toRow), colWidths });
@@ -1517,7 +1536,7 @@
       state.monthFilter = '';
       state.workStatusFilter = 'all';
       state.scrapFilter = 'all';
-      if (tab === 'lager') state.individStatusFilter = 'all';
+      if (tab === 'lager' || tab === 'uthyrd') state.individStatusFilter = 'all';
       state.currentPage = 1;
       render();
     },
@@ -1569,7 +1588,10 @@
 
     setIndividStatusFilter(val) {
       state.individStatusFilter = val;
-      if (state.activeTab === 'lager' && val !== 'all' && String(val).trim().toLowerCase() !== LAGER_INDIVID_STATUS) {
+      const normVal = String(val || '').trim().toLowerCase();
+      if (state.activeTab === 'lager' && val !== 'all' && normVal !== LAGER_INDIVID_STATUS) {
+        state.activeTab = 'all';
+      } else if (state.activeTab === 'uthyrd' && val !== 'all' && normVal !== UTHYRD_INDIVID_STATUS) {
         state.activeTab = 'all';
       }
       state.currentPage = 1;
@@ -1581,9 +1603,9 @@
       // Förhindra krockar mellan Licensstatus-dropdown och nuvarande vykort
       if (isDeletedStatus(val)) {
         state.activeTab = 'all';
-      } else if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'lager' || state.activeTab === 'klar_behall')) {
+      } else if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'uthyrd' || state.activeTab === 'lager' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';
-      } else if (val === 'klar_behall' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'lager')) {
+      } else if (val === 'klar_behall' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'uthyrd' || state.activeTab === 'lager')) {
         state.activeTab = 'all';
       } else if (val !== 'all' && !isKlarStatus(val) && (state.activeTab === 'klar' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';

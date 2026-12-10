@@ -56,7 +56,7 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   De överflödiga titelrader (rad 1–6), tomrader och upprepade sidbrytningsrubriker som Crystal Reports lägger in ungefär var 30:e rad i Excel-exporten. Rensas bort automatiskt vid import och export.
 
 - **Vykort (huvudvyer)**  
-  Den enda översta menyraden i *Evondos Licens* med 6 tydliga kort som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *På lager*, *Klar*, *Klar (behåll ID) Lager 87*, *Alla maskiner*). Kortet *På lager* visar aktiva, **ej klarmarkerade** maskiner med individstatus `Individen finns på lager` (exkl. `90526` och `Klar`), kortet *Klar* visar `90526`-maskiner (från Crystal och manuellt omvandlade) och kortet *Klar (behåll ID) Lager 87* visar manuellt klarmarkerade maskiner med oförändrat ID. Att byta vykort rensar automatiskt krockande delfilter.
+  Den enda översta menyraden i *Evondos Licens* med 7 tydliga kort som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *Uthyrd*, *På lager*, *Klar*, *Klar (behåll ID) Lager 87*, *Alla maskiner*). Korten *Uthyrd* och *På lager* visar aktiva, **ej klarmarkerade** maskiner med respektive individstatus (`Uthyrd` / `Individen finns på lager`, exkl. `90526` och `Klar`), kortet *Klar* visar `90526`-maskiner (från Crystal och manuellt omvandlade) och kortet *Klar (behåll ID) Lager 87* visar manuellt klarmarkerade maskiner med oförändrat ID. Att byta vykort rensar automatiskt krockande delfilter.
 
 - **Aktiva filter**  
   Synlig rad med avtagbara filterbrickor samt **Rensa alla filter**-knapp som visas så fort något filter (artikel, individstatus, licensstatus, skrotningskod/avvikelser, 3-årsmånad eller sökning) begränsar tabellen.
