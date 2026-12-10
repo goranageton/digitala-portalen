@@ -341,6 +341,7 @@
     const refDate = todayDate instanceof Date ? todayDate : getTodayLocal();
     const isDeleted = isDeletedStatus(workStatus);
     const isKlar = isKlarStatus(workStatus);
+    const isManualKlarBehall = workStatus === 'klar_behall' && !isCrystalRenewal;
     const isRenewed = workStatus === 'klar';
     let klarYear = '';
     let individ = origIndivid;
@@ -379,6 +380,8 @@
     let bucket = 'ok';
     if (isDeleted) {
       bucket = 'deleted';
+    } else if (isManualKlarBehall) {
+      bucket = 'klar_behall';
     } else if (isKlar) {
       bucket = 'klar';
     } else if (diffDays !== null && diffDays <= 0) {
@@ -400,6 +403,7 @@
       origBenamning,
       origSerienr,
       isCrystalRenewal,
+      isManualKlarBehall,
       isDeleted,
       isRenewed,
       isOnLager,
@@ -450,7 +454,7 @@
     records: Array.isArray(savedData?.records) ? savedData.records : [],
     tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
     leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
-    activeTab: 'overdue', // 'overdue' | 'soon' | 'lager' | 'klar' | 'all'
+    activeTab: 'overdue', // 'overdue' | 'soon' | 'lager' | 'klar' | 'klar_behall' | 'all'
     showMonthPanel: false,
     scrapFilter: 'all', // 'all' | 'HAS_SCRAP' | 'ANOMALIES' | 'NO_SCRAP' | <exact skrotningskod>
     monthFilter: '',
@@ -505,6 +509,7 @@
         if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
         if (state.activeTab === 'lager' && !x.isOnLager) return false;
         if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
+        if (state.activeTab === 'klar_behall' && x.bucket !== 'klar_behall') return false;
       }
 
       if (!matchesScrapFilter(x, state.scrapFilter)) return false;
@@ -605,7 +610,9 @@
       case 'lager':
         return { title: 'På lager (Individen finns på lager)', desc: 'Alla aktiva maskiner som har individstatus "Individen finns på lager".' };
       case 'klar':
-        return { title: 'Klar (Förlängda)', desc: 'Maskiner markerade som Klar samt artikel 90526 från Crystal. Du kan ändra status när som helst.' };
+        return { title: 'Klar (90526)', desc: 'Maskiner förlängda på artikel 90526 (från Crystal eller manuellt klarmarkerade med nytt ID).' };
+      case 'klar_behall':
+        return { title: 'Klar (behåll ID)', desc: 'Maskiner som manuellt markerats som Klar med oförändrat individnummer, artikel och serienummer.' };
       default:
         return { title: 'Alla / Hela listan', desc: 'Samtliga aktiva maskiner i Crystal-rapporten (exkl. manuellt raderade).' };
     }
@@ -674,6 +681,8 @@
     const cntSoon = activeAll.filter(x => x.bucket === 'soon').length;
     const cntLager = activeAll.filter(x => x.isOnLager).length;
     const cntKlar = activeAll.filter(x => x.bucket === 'klar').length;
+    const cntKlarBehall = activeAll.filter(x => x.bucket === 'klar_behall').length;
+    const cntAllKlar = cntKlar + cntKlarBehall;
     const cntScrap = activeAll.filter(x => x.hasScrapCode).length;
     const cntHalfScrapped = activeAll.filter(x => x.isHalfScrapped).length;
 
@@ -752,10 +761,20 @@
         icon: '🟢',
         title: 'Klar',
         count: cntKlar,
-        sub: 'Förlängda',
+        sub: 'Förlängda (90526)',
         activeCls: 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40',
         idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-emerald-500/60',
         numCls: 'text-emerald-500 dark:text-emerald-400'
+      },
+      {
+        id: 'klar_behall',
+        icon: '🩵',
+        title: 'Klar (behåll ID)',
+        count: cntKlarBehall,
+        sub: 'Oförändrat ID',
+        activeCls: 'border-teal-500 bg-teal-500/15 ring-1 ring-teal-500/40',
+        idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-teal-500/60',
+        numCls: 'text-teal-500 dark:text-teal-400'
       },
       {
         id: 'all',
@@ -801,11 +820,11 @@
               <span>Importera klara</span>
             </button>
             <button type="button" onclick="window.portalEvondosLicens.openKlarExportPreview()"
-              ${cntKlar === 0 ? 'disabled' : ''}
+              ${cntAllKlar === 0 ? 'disabled' : ''}
               class="h-9 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 text-xs font-bold transition inline-flex items-center gap-1.5"
-              title="Exportera enbart klarmarkerade rader till egen Excel-fil (kan importeras igen vid ny Crystal-fil)">
+              title="Exportera klarmarkerade rader (Klar 90526 & Klar behåll ID) till egen Excel-fil">
               <i class="fa-solid fa-circle-check"></i>
-              <span>Exportera klara (${cntKlar})</span>
+              <span>Exportera klara (${cntAllKlar})</span>
             </button>
             <button type="button" onclick="window.portalEvondosLicens.openExportPreview()"
               class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/25 transition inline-flex items-center gap-1.5">
@@ -819,8 +838,8 @@
           </div>
         </div>
 
-        <!-- LAGER 1: 5 RENA VYKORT (Kort = flikar, inga dubbla knappar!) -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        <!-- LAGER 1: 6 RENA VYKORT (Kort = flikar, inga dubbla knappar!) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           ${viewCards.map(c => {
             const isActive = state.activeTab === c.id;
             return `
@@ -1035,6 +1054,8 @@
                 let licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-500">Saknar datum</span>';
                 if (x.isDeleted) {
                   licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30">🗑️ Raderad</span>';
+                } else if (x.bucket === 'klar_behall') {
+                  licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30">🩵 Klar (behåll ID)</span>';
                 } else if (x.bucket === 'klar') {
                   licBadge = x.isCrystalRenewal
                     ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30" title="Automatiskt klarmarkerad från artikel 90526 i Crystal">✅ Klar • Crystal</span>'
@@ -1333,7 +1354,7 @@
     });
     saveTracking();
     const matchedInCurrent = state.records.length
-      ? getEnrichedAll().filter(x => x.bucket === 'klar').length
+      ? getEnrichedAll().filter(x => x.bucket === 'klar' || x.bucket === 'klar_behall').length
       : 0;
     return { applied, matchedInCurrent };
   }
@@ -1349,10 +1370,16 @@
       try {
         const data = new Uint8Array(e.target.result);
         const wb = window.XLSX.read(data, { type: 'array' });
-        const klarSheetName = wb.SheetNames.find(n => n.toLowerCase().includes('klar')) || wb.SheetNames[0];
-        const sheet = wb.Sheets[klarSheetName];
-        const aoa = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-        const { entries, count } = parseKlarImportAoa(aoa);
+        const klarSheetNames = wb.SheetNames.filter(n => n.toLowerCase().includes('klar'));
+        const sheetsToRead = klarSheetNames.length ? klarSheetNames : [wb.SheetNames[0]];
+        const entries = [];
+        sheetsToRead.forEach(sheetName => {
+          const sheet = wb.Sheets[sheetName];
+          const aoa = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const parsed = parseKlarImportAoa(aoa);
+          if (parsed.entries.length) entries.push(...parsed.entries);
+        });
+        const count = entries.length;
         if (!count) {
           if (typeof window.showToast === 'function') window.showToast('Hittade inga klarmarkerade rader i filen.');
           return;
@@ -1393,7 +1420,7 @@
     ];
 
     const toRow = x => [
-      x.bucket === 'klar' ? 'Klar' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
+      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID)' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
       getWorkStatusDef(x.workStatus).label,
       x.individ,
       x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? x.origIndivid : '',
@@ -1413,9 +1440,13 @@
     const colWidths = [16, 22, 18, 15, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
 
     const active = all.filter(x => !x.isDeleted);
-    const klar = active.filter(x => x.bucket === 'klar');
+    const klar90526 = active.filter(x => x.bucket === 'klar');
+    const klarBehall = active.filter(x => x.bucket === 'klar_behall');
     if (onlyKlar) {
-      return klar.length ? [{ name: 'Klar (Förlängda)', headers, rows: klar.map(toRow), colWidths }] : [];
+      const klarSheets = [];
+      if (klar90526.length) klarSheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
+      if (klarBehall.length) klarSheets.push({ name: 'Klar (behåll ID)', headers, rows: klarBehall.map(toRow), colWidths });
+      return klarSheets;
     }
 
     const overdue = active.filter(x => x.bucket === 'overdue');
@@ -1427,7 +1458,8 @@
     if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
     if (lager.length) sheets.push({ name: 'På lager', headers, rows: lager.map(toRow), colWidths });
-    if (klar.length) sheets.push({ name: 'Klar (Förlängda)', headers, rows: klar.map(toRow), colWidths });
+    if (klar90526.length) sheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
+    if (klarBehall.length) sheets.push({ name: 'Klar (behåll ID)', headers, rows: klarBehall.map(toRow), colWidths });
     if (scrap.length) sheets.push({ name: 'Skrotningskoder', headers, rows: scrap.map(toRow), colWidths });
     sheets.push({ name: 'Alla rensade', headers, rows: active.map(toRow), colWidths });
 
@@ -1548,9 +1580,11 @@
       // Förhindra krockar mellan Licensstatus-dropdown och nuvarande vykort
       if (isDeletedStatus(val)) {
         state.activeTab = 'all';
-      } else if (isKlarStatus(val) && (state.activeTab === 'overdue' || state.activeTab === 'soon')) {
+      } else if (val === 'klar' && (state.activeTab === 'overdue' || state.activeTab === 'soon' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';
-      } else if (val !== 'all' && !isKlarStatus(val) && state.activeTab === 'klar') {
+      } else if (val === 'klar_behall' && (state.activeTab === 'overdue' || state.activeTab === 'soon')) {
+        state.activeTab = 'all';
+      } else if (val !== 'all' && !isKlarStatus(val) && (state.activeTab === 'klar' || state.activeTab === 'klar_behall')) {
         state.activeTab = 'all';
       }
       state.currentPage = 1;
