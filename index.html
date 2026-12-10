@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#121214" />
+  <meta name="theme-color" content="#0d1117" />
   <link rel="icon" type="image/svg+xml" href="/icon-192x192.svg" />
   <link rel="apple-touch-icon" href="/icon-192x192.png" />
   <link rel="manifest" href="/manifest.json" />
@@ -45,10 +45,11 @@
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
 
-  <!-- Fredoka Google Font & Spel Styles -->
+  <!-- Google Fonts: Manrope, Open Sans, Spline Sans Mono (Stitch Design System) + Fredoka (Spel) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700;800;900&family=Manrope:wght@500;600;700;800&family=Open+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="ui/stitch-theme.css" />
   <link rel="stylesheet" href="game/styles.css" />
   <link rel="stylesheet" href="lagerkontroll/lagerkontroll.css" />
 
@@ -138,22 +139,9 @@
     }
 
     /* ==================== ENHETLIG DESIGNRAM & TYPOGRAFI (EXKL. SPEL) ==================== */
-    body:not(.portal-game-active) {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      font-size: 14px;
-      line-height: 1.5;
-    }
+    /* Typografi, ytor och hörn styrs via ui/stitch-theme.css (Stitch Dark + Light) */
 
-    /* Ta bort monospace i hela portalen (behåll tabular-nums så siffror linjerar rakt) */
-    header .font-mono,
-    main section:not(#view-game) .font-mono,
-    main section:not(#view-game) code,
-    main section:not(#view-game) kbd {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Typografiskala: 16px SemiBold för flikrubriker/korttitlar */
+    /* Typografiskala: 16px SemiBold för korttitlar */
     main section:not(#view-game) h2,
     main section:not(#view-game) h3 {
       font-size: 16px !important;
@@ -162,44 +150,17 @@
       letter-spacing: -0.01em;
     }
 
-    /* Typografiskala: 14px Regular/Medium för brödtext, inputs, selects & knappar */
-    main section:not(#view-game) p,
-    main section:not(#view-game) td,
-    main section:not(#view-game) input[type="text"],
-    main section:not(#view-game) input[type="search"],
-    main section:not(#view-game) input[type="number"],
-    main section:not(#view-game) select,
-    main section:not(#view-game) textarea {
-      font-size: 14px;
-      font-weight: 400;
-    }
-
-    main section:not(#view-game) button,
-    main section:not(#view-game) label.cursor-pointer {
-      font-size: 14px;
-      font-weight: 500;
-    }
-
-    /* Typografiskala: 12px Medium (versaler + lätt letter-spacing) för tabellrubriker & små labels */
-    main section:not(#view-game) thead th {
-      font-size: 12px !important;
-      font-weight: 500 !important;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    /* Enhetlig kontrollhöjd (40px) på sökfält, dropdowns och primära verktygsknappar */
+    /* Enhetlig kontrollhöjd (38px) på sökfält, dropdowns och primära verktygsknappar */
     main section:not(#view-game) input[type="text"]:not(tbody input):not(td input),
     main section:not(#view-game) input[type="search"]:not(tbody input):not(td input),
     main section:not(#view-game) select:not(tbody select):not(td select) {
-      height: 40px !important;
-      min-height: 40px;
-      border-radius: 0.75rem;
+      height: 38px !important;
+      min-height: 38px;
     }
 
     main section:not(#view-game) button:not(tbody button):not(td button):not([class*="w-6"]):not([class*="w-7"]):not([class*="w-8"]):not([class*="py-1"]),
     main section:not(#view-game) label.cursor-pointer:not(tbody label):not(td label):not(#convert-dropzone):not(.lk-group-row) {
-      min-height: 40px;
+      min-height: 38px;
     }
 
     /* Kompakta knappar och fält inne i tabellrader */
@@ -209,27 +170,10 @@
       font-weight: 500;
       min-height: 28px;
     }
-
-    /* Enhetlig kortram (border-radius & padding) på alla huvudsektioner */
-    main section:not(#view-game) > div.rounded-3xl,
-    main section:not(#view-game) > div > div.rounded-3xl {
-      border-radius: 1rem !important;
-      padding: 1.25rem !important;
-    }
-
-    /* Mjuk övergång mellan header och bakgrund */
-    .portal-header {
-      background: linear-gradient(180deg, rgba(11, 17, 32, 0.96) 0%, rgba(11, 17, 32, 0.86) 100%);
-      box-shadow: 0 8px 24px -12px rgba(2, 6, 23, 0.65);
-    }
-    html:not(.dark) .portal-header {
-      background: linear-gradient(180deg, rgba(248, 250, 252, 0.96) 0%, rgba(248, 250, 252, 0.88) 100%);
-      box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.14);
-    }
   </style>
 </head>
 
-<body class="bg-slate-50 dark:bg-[#0b1120] text-slate-800 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+<body class="stitch-portal bg-slate-50 dark:bg-[#0d1117] text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-150">
 
   <!-- ==================== LÖSENORDSLÅS (LOCK SCREEN) ==================== -->
   <div id="auth-lock-screen" class="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 transition-opacity duration-300">
@@ -266,109 +210,198 @@
     </div>
   </div>
 
-  <!-- TOPPNAVIGATION -->
-  <header class="portal-header sticky top-0 z-30 backdrop-blur-md">
-    <div class="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-1.5 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
-      <!-- Logotyp & Titel -->
-      <div class="flex items-center gap-3 shrink-0">
-        <div class="relative w-[70px] h-[70px] rounded-2xl overflow-hidden ring-2 ring-brand-500/50 shadow-md shadow-brand-500/20 shrink-0 bg-slate-800">
-          <img src="profile.jpg" alt="Goran Ageton" class="w-full h-full object-cover object-center" />
+  <!-- ==================== STITCH SHELL: VÄNSTERMENY + ARBETSYTA ==================== -->
+  <div id="portal-app-shell">
+    <div id="portal-sidebar-backdrop" onclick="closeMobileSidebar()"></div>
+
+    <!-- HOPFÄLLBAR VÄNSTERMENY (STITCH-ARKITEKTUR + GORAN AGETON AVATAR) -->
+    <aside id="portal-sidebar" aria-label="Huvudnavigation">
+      <!-- Övre del: Logotyp/Bild + Grupperade vyer + Mina genvägar -->
+      <div class="flex flex-col min-h-0 flex-1 overflow-hidden">
+        <!-- Brand & Profilbild -->
+        <div class="st-brand-block">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="st-avatar-frame">
+              <img src="profile.jpg" alt="Goran Ageton" class="w-full h-full object-cover object-center" />
+            </div>
+            <div class="min-w-0">
+              <div class="st-brand-title truncate">Digitala Hjälpmedel</div>
+              <div class="st-brand-sub truncate">Goran Ageton</div>
+            </div>
+          </div>
+          <button type="button" onclick="togglePortalSidebar()" class="st-util-btn st-util-icon-btn shrink-0" title="Fäll ihop sidomeny">
+            <i class="fa-solid fa-angles-left text-xs"></i>
+          </button>
         </div>
-        <div class="leading-tight">
-          <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">Digitala Hjälpmedel</h1>
-          <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Goran Ageton</p>
-        </div>
+
+        <!-- Scrollbar meny + Mina genvägar -->
+        <nav aria-label="Huvudmeny" class="flex-1 overflow-y-auto custom-scrollbar px-3 py-3.5 space-y-4">
+          <!-- Grupp: Översikt & Stöd -->
+          <div class="space-y-0.5">
+            <div class="st-nav-group-label">Översikt &amp; Stöd</div>
+            <button type="button" onclick="switchTab('links')" id="tab-links" class="st-nav-item is-active">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-compass st-nav-icon"></i>
+                <span class="truncate">Länkar</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('guides')" id="tab-guides" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-book-open st-nav-icon"></i>
+                <span class="truncate">Lathundar &amp; Guider</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('notes')" id="tab-notes" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-bell st-nav-icon"></i>
+                <span class="truncate">Anteckningar &amp; Larm</span>
+              </span>
+              <span id="active-alarms-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums" style="background: var(--st-terracotta-bg); color: var(--st-terracotta-ink);">0</span>
+            </button>
+          </div>
+
+          <!-- Grupp: Drift & Lager -->
+          <div class="space-y-0.5">
+            <div class="st-nav-group-label">Drift &amp; Lager</div>
+            <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-boxes-stacked st-nav-icon"></i>
+                <span class="truncate">Rekond</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-shield-halved st-nav-icon"></i>
+                <span class="truncate">Garanti</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('evondosLicens')" id="tab-evondosLicens" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-calendar-check st-nav-icon"></i>
+                <span class="truncate">Evondos Licens</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-chart-column st-nav-icon"></i>
+                <span class="truncate">Antal rekondade</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('lagerkontroll')" id="tab-lagerkontroll" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-clipboard-check st-nav-icon"></i>
+                <span class="truncate">Lagerkontroll</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Grupp: Verktyg -->
+          <div class="space-y-0.5">
+            <div class="st-nav-group-label">Verktyg</div>
+            <button type="button" onclick="switchTab('convert')" id="tab-convert" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-arrows-rotate st-nav-icon"></i>
+                <span class="truncate">Konvertera</span>
+              </span>
+            </button>
+            <button type="button" onclick="switchTab('game')" id="tab-game" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-gamepad st-nav-icon"></i>
+                <span class="truncate">Spel</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Grupp: Mina genvägar (inflyttad från högerkolumnen för maximal tabellbredd) -->
+          <div id="portal-shortcuts-sidebar" class="pt-3 border-t" style="border-color: var(--st-border);">
+            <div class="px-2 pb-1.5 flex items-center justify-between gap-2">
+              <span class="st-nav-group-label" style="padding: 0;">Mina genvägar</span>
+              <button type="button" id="portal-shortcuts-customize-btn" onclick="toggleShortcutsCustomize()" class="st-util-btn st-util-icon-btn" style="width:24px;height:24px;" title="Anpassa synliga genvägar">
+                <i class="fa-solid fa-pen text-[10px]"></i>
+              </button>
+            </div>
+            <div id="portal-shortcuts-list" class="space-y-0.5"></div>
+          </div>
+        </nav>
       </div>
 
-      <!-- Huvudflikar -->
-      <nav class="flex flex-wrap items-center gap-1 bg-slate-200/70 dark:bg-slate-900/90 p-1 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 max-w-full">
-        <button type="button" onclick="switchTab('links')" id="tab-links" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition flex items-center gap-1.5 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0">
-          <i class="fa-solid fa-compass"></i>
-          <span>Länkar</span>
-        </button>
-        <button type="button" onclick="switchTab('guides')" id="tab-guides" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-book-open"></i>
-          <span>Lathundar & Guider</span>
-        </button>
-        <button type="button" onclick="switchTab('notes')" id="tab-notes" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-bell"></i>
-          <span>Anteckningar & Larm</span>
-          <span id="active-alarms-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500 text-white">0</span>
-        </button>
-        <button type="button" onclick="switchTab('inventory')" id="tab-inventory" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-boxes-stacked"></i>
-          <span>Rekond</span>
-        </button>
-        <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-shield-halved text-amber-400"></i>
-          <span>Garanti</span>
-        </button>
-        <button type="button" onclick="switchTab('evondosLicens')" id="tab-evondosLicens" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-calendar-check text-emerald-400"></i>
-          <span>Evondos Licens</span>
-        </button>
-        <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-chart-column"></i>
-          <span>Antal rekondade</span>
-        </button>
-        <button type="button" onclick="switchTab('lagerkontroll')" id="tab-lagerkontroll" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-clipboard-check text-sky-400"></i>
-          <span>Lagerkontroll</span>
-        </button>
-        <button type="button" onclick="switchTab('convert')" id="tab-convert" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-arrows-rotate text-indigo-400"></i>
-          <span>Konvertera</span>
-        </button>
-        <button type="button" onclick="switchTab('game')" id="tab-game" class="relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0">
-          <i class="fa-solid fa-gamepad text-purple-400"></i>
-          <span>Spel</span>
-        </button>
-      </nav>
-
-      <!-- Högerknappar: Backup, Importera, Genvägar, Tema, Lås -->
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" onclick="exportBackupJSON()" class="h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium flex items-center gap-1.5 transition" title="Exportera säkerhetskopia (.json)">
-          <i class="fa-solid fa-download text-emerald-500"></i>
-          <span class="hidden 2xl:inline">Backup</span>
-        </button>
-        <label class="cursor-pointer h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium flex items-center gap-1.5 transition" title="Importera säkerhetskopia (.json)">
-          <i class="fa-solid fa-upload text-amber-500"></i>
-          <span class="hidden 2xl:inline">Importera</span>
-          <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
-        </label>
-        <button type="button" onclick="toggleShortcutsSidebar()" id="header-shortcuts-btn" class="hidden xl:inline-flex h-9 px-2.5 2xl:px-3 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium items-center gap-1.5 transition" title="Visa / dölj Mina genvägar">
-          <i class="fa-solid fa-bolt text-sky-400"></i>
-          <span class="hidden 2xl:inline">Genvägar</span>
-        </button>
-        <button type="button" onclick="toggleTheme()" class="w-9 h-9 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-slate-300/80 dark:hover:bg-slate-700 flex items-center justify-center transition" title="Växla mörkt/ljust läge">
-          <i id="theme-icon" class="fa-solid fa-sun text-amber-400"></i>
-        </button>
-        <button type="button" onclick="lockPortal()" class="w-9 h-9 rounded-xl bg-slate-200/70 dark:bg-slate-800/90 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-200 flex items-center justify-center transition" title="Lås portalen">
-          <i class="fa-solid fa-lock text-xs"></i>
-        </button>
+      <!-- Sidofot: Backup, Importera, Accentfärg, Tema & Lås -->
+      <div class="st-sidebar-footer">
+        <div class="flex items-center gap-0.5">
+          <button type="button" onclick="exportBackupJSON()" class="st-util-btn" title="Exportera säkerhetskopia (.json)">
+            <i class="fa-solid fa-download text-emerald-500 text-[11px]"></i>
+            <span>Backup</span>
+          </button>
+          <label class="st-util-btn" title="Importera säkerhetskopia (.json)">
+            <i class="fa-solid fa-upload text-amber-500 text-[11px]"></i>
+            <span>Imp.</span>
+            <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+          </label>
+        </div>
+        <div class="flex items-center gap-0.5">
+          <button type="button" id="portal-accent-btn" onclick="togglePortalAccent()" class="st-util-btn st-util-icon-btn" title="Växla accentfärg (Skogsgrön / Indigo)">
+            <span id="portal-accent-dot" class="w-3 h-3 rounded-full inline-block border border-white/30" style="background: var(--st-accent);"></span>
+          </button>
+          <button type="button" onclick="toggleTheme()" class="st-util-btn st-util-icon-btn" title="Växla mörkt / ljust tema">
+            <i id="theme-icon" class="fa-solid fa-sun text-amber-400 text-xs"></i>
+          </button>
+          <button type="button" onclick="lockPortal()" class="st-util-btn st-util-icon-btn hover:!text-rose-400" title="Lås portalen">
+            <i class="fa-solid fa-lock text-xs"></i>
+          </button>
+        </div>
       </div>
-    </div>
-  </header>
+    </aside>
 
-  <!-- HUVUDLAYOUT: INNEHÅLL + HOPFÄLLBAR HÖGERPANEL (MINA GENVÄGAR) -->
-  <div class="flex-1 w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-start gap-4">
-  <main class="flex-1 min-w-0 space-y-4">
+    <!-- ARBETSYTA (100 % BREDD FÖR TABELLER & VERKTYG) -->
+    <div id="portal-workspace">
+      <!-- Enhetligt sidhuvud för aktuell flik -->
+      <header id="portal-topbar">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" id="header-shortcuts-btn" onclick="togglePortalSidebar()" class="st-util-btn st-util-icon-btn border" style="border-color: var(--st-border); background: var(--st-sidebar);" title="Visa / fäll ihop sidomeny">
+            <i class="fa-solid fa-bars text-xs"></i>
+          </button>
+          <div class="min-w-0">
+            <h1 id="portal-page-title" class="truncate">Länkar &amp; systemportaler</h1>
+            <p id="portal-page-subtitle" class="truncate">Snabbåtkomst till externa vård- och hjälpmedelsportaler.</p>
+          </div>
+        </div>
+        <div class="hidden sm:flex items-center gap-2 shrink-0 text-xs" style="color: var(--st-ink-muted);">
+          <button type="button" onclick="togglePortalAccent()" id="topbar-accent-label" class="st-util-btn border" style="border-color: var(--st-border); background: var(--st-sidebar);" title="Växla accentfärg mellan Skogsgrön (Stitch) och Indigo">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--st-accent);"></span>
+            <span id="portal-accent-name">Skogsgrön</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="portal-main" class="space-y-4">
 
     <!-- ==================== VY 1: LÄNKAR ==================== -->
-    <section id="view-links" class="space-y-6">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-800/90 p-5 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
+    <section id="view-links" class="space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-800/90 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
         <div class="relative flex-1">
-          <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
-          <input id="link-search" type="text" oninput="renderLinks()" placeholder="Sök bland länkar, webbplatser eller beskrivningar..." class="w-full pl-11 pr-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input id="link-search" type="text" oninput="renderLinks()" placeholder="Sök bland länkar, webbplatser eller beskrivningar..." class="w-full pl-9 pr-4 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
         </div>
-        <button type="button" onclick="openLinkModal()" class="px-5 py-2.5 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm shadow-lg shadow-brand-600/25 flex items-center justify-center gap-2 transition shrink-0">
-          <i class="fa-solid fa-plus"></i>
-          <span>Lägg till länk</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div class="st-segmented" role="group" aria-label="Visningsläge för länkar">
+            <button type="button" id="links-mode-table" onclick="setLinksViewMode('table')" class="is-active" title="Visa länkar som Stitch-tabell">
+              <i class="fa-solid fa-table-list text-xs"></i>
+              <span>Tabell</span>
+            </button>
+            <button type="button" id="links-mode-cards" onclick="setLinksViewMode('cards')" title="Visa länkar som kort">
+              <i class="fa-solid fa-grip text-xs"></i>
+              <span>Kort</span>
+            </button>
+          </div>
+          <button type="button" onclick="openLinkModal()" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shrink-0">
+            <i class="fa-solid fa-plus text-xs"></i>
+            <span>Lägg till länk</span>
+          </button>
+        </div>
       </div>
 
-      <!-- Kort-grid för länkar -->
-      <div id="links-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+      <!-- Tabell- eller kortvy för länkar (rendera i #links-grid) -->
+      <div id="links-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
     </section>
 
     <!-- ==================== VY 2: LATHUNDAR & GUIDER ==================== -->
@@ -1640,19 +1673,9 @@
   </div>
     </section>
 
-  </main>
-
-  <!-- HÖGERPANEL: MINA GENVÄGAR (SESAM 2.0-INSPIRERAD) -->
-  <aside id="portal-shortcuts-sidebar" class="hidden xl:flex flex-col w-56 shrink-0 sticky top-16 bg-white dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-    <div class="px-3.5 py-2 bg-slate-100/90 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-      <span class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Mina genvägar</span>
-      <button type="button" id="portal-shortcuts-customize-btn" onclick="toggleShortcutsCustomize()" class="w-7 h-7 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 text-xs flex items-center justify-center transition" title="Anpassa synliga genvägar">
-        <i class="fa-solid fa-pen text-[10px]"></i>
-      </button>
-    </div>
-    <div id="portal-shortcuts-list" class="p-2 space-y-1.5 max-h-[calc(100vh-110px)] overflow-y-auto custom-scrollbar"></div>
-  </aside>
-  </div>
+      </main>
+    </div> <!-- /#portal-workspace -->
+  </div> <!-- /#portal-app-shell -->
 
   <!-- ==================== MODAL: KLISTRA IN SYSTEMDATA FÖR INVENTERING ==================== -->
   <div id="inv-paste-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -3025,7 +3048,31 @@
       } else {
         document.documentElement.classList.remove('dark');
       }
+      initPortalAccent();
       updateThemeIcon();
+    }
+
+    function initPortalAccent() {
+      const saved = localStorage.getItem('dh_stitch_accent') || 'forest';
+      document.documentElement.setAttribute('data-accent', saved === 'indigo' ? 'indigo' : 'forest');
+      updateAccentLabels();
+    }
+
+    function togglePortalAccent() {
+      const curr = document.documentElement.getAttribute('data-accent') || 'forest';
+      const next = curr === 'forest' ? 'indigo' : 'forest';
+      document.documentElement.setAttribute('data-accent', next);
+      try { localStorage.setItem('dh_stitch_accent', next); } catch (e) {}
+      updateAccentLabels();
+      if (typeof showToast === 'function') {
+        showToast(next === 'forest' ? 'Accentfärg: Skogsgrön (Stitch)' : 'Accentfärg: Indigo');
+      }
+    }
+
+    function updateAccentLabels() {
+      const curr = document.documentElement.getAttribute('data-accent') || 'forest';
+      const lbl = document.getElementById('portal-accent-name');
+      if (lbl) lbl.textContent = curr === 'forest' ? 'Skogsgrön' : 'Indigo';
     }
 
     function toggleTheme() {
@@ -3038,14 +3085,29 @@
       const icon = document.getElementById('theme-icon');
       if (!icon) return;
       if (document.documentElement.classList.contains('dark')) {
-        icon.className = 'fa-solid fa-sun text-amber-400';
+        icon.className = 'fa-solid fa-sun text-amber-400 text-xs';
       } else {
-        icon.className = 'fa-solid fa-moon text-slate-700';
+        icon.className = 'fa-solid fa-moon text-slate-700 text-xs';
       }
     }
 
+    const PORTAL_TAB_META = {
+      links: { title: 'Länkar & systemportaler', subtitle: 'Snabbåtkomst till externa vård- och hjälpmedelsportaler.' },
+      guides: { title: 'Lathundar & Guider', subtitle: 'Steg-för-steg-instruktioner, rutiner och dokument.' },
+      notes: { title: 'Anteckningar & Larm', subtitle: 'Kom-ihåg-listor och tidsstyrda påminnelser.' },
+      inventory: { title: 'Rekond & reservdelar', subtitle: 'Avprickning av enheter mot systemdata, Lager 81 och reservdelsåtgång.' },
+      garanti: { title: 'Garantiärenden', subtitle: 'Spårning av garantiutbyten, RMA-listor och ersättningsenheter.' },
+      evondosLicens: { title: 'Evondos Licens (3-årsbevakning)', subtitle: '3-års licensplanering, skrotningskoder, 90526-omvandling och export.' },
+      rekondCount: { title: 'Antal rekondade', subtitle: 'Pivottabell och sammanställning per artikelnummer.' },
+      lagerkontroll: { title: 'Lagerkontroll', subtitle: 'Inventering i tre steg: importera saldo, välj urval och skanna hyllor.' },
+      convert: { title: 'Konvertera fil', subtitle: 'Konvertera Excel, CSV, PDF och Word helt lokalt i webbläsaren.' },
+      game: { title: 'Kemi-Labbet', subtitle: 'Pausspel – sortera färger i provrör.' }
+    };
+
     // ==================== FLIKNAVIGERING ====================
     function switchTab(tab) {
+      document.body.classList.remove('portal-sidebar-mobile-open');
+
       if (tab === 'game') {
         document.body.classList.add('portal-game-active');
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
@@ -3055,13 +3117,20 @@
         document.body.classList.remove('portal-game-active');
       }
 
+      const meta = PORTAL_TAB_META[tab] || { title: 'Digitala Hjälpmedel', subtitle: '' };
+      const pageTitle = document.getElementById('portal-page-title');
+      const pageSubtitle = document.getElementById('portal-page-subtitle');
+      if (pageTitle) pageTitle.textContent = meta.title;
+      if (pageSubtitle) pageSubtitle.textContent = meta.subtitle;
+
       ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
         if (t === tab) {
           view.classList.remove('hidden');
-          btn.className = 'relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-semibold transition flex items-center gap-1.5 bg-brand-600 text-white ring-1 ring-brand-400/70 shadow-[0_0_16px_rgba(99,102,241,0.45)] shrink-0';
+          btn.className = 'st-nav-item is-active';
+          btn.setAttribute('aria-current', 'page');
           if (t === 'inventory') {
             setTimeout(() => document.getElementById('inv-scan-input')?.focus(), 80);
           } else if (t === 'garanti') {
@@ -3087,7 +3156,8 @@
           }
         } else {
           view.classList.add('hidden');
-          btn.className = 'relative h-9 px-2.5 rounded-xl text-xs sm:text-[13px] font-medium transition flex items-center gap-1.5 text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-white/70 dark:hover:bg-slate-800/90 shrink-0';
+          btn.className = 'st-nav-item';
+          btn.removeAttribute('aria-current');
           if (t === 'game' && window.kemGame) {
             window.kemGame.closeAllModals();
           }
@@ -7695,8 +7765,29 @@
       });
     }
 
+    function getLinksViewMode() {
+      try {
+        const saved = localStorage.getItem('dh_links_view_mode');
+        if (saved === 'cards' || saved === 'table') return saved;
+      } catch (e) {}
+      return 'table';
+    }
+
+    function setLinksViewMode(mode) {
+      const clean = mode === 'cards' ? 'cards' : 'table';
+      try { localStorage.setItem('dh_links_view_mode', clean); } catch (e) {}
+      renderLinks();
+    }
+
     function renderLinks() {
       const grid = document.getElementById('links-grid');
+      if (!grid) return;
+      const mode = getLinksViewMode();
+      const btnTable = document.getElementById('links-mode-table');
+      const btnCards = document.getElementById('links-mode-cards');
+      if (btnTable) btnTable.classList.toggle('is-active', mode === 'table');
+      if (btnCards) btnCards.classList.toggle('is-active', mode === 'cards');
+
       const q = (document.getElementById('link-search')?.value || '').toLowerCase().trim();
 
       const filtered = state.links.filter(item => {
@@ -7704,65 +7795,136 @@
       });
 
       if (!filtered.length) {
+        grid.className = 'block';
         grid.innerHTML = `
-          <div class="col-span-full bg-white dark:bg-slate-800/60 rounded-3xl p-10 text-center border border-dashed border-slate-300 dark:border-slate-700">
-            <p class="font-bold text-slate-500">Inga länkar matchar din sökning.</p>
+          <div class="bg-white dark:bg-slate-800/60 rounded-lg p-10 text-center border border-dashed border-slate-300 dark:border-slate-700">
+            <p class="font-semibold text-slate-500">Inga länkar matchar din sökning.</p>
           </div>
         `;
         return;
       }
 
-      grid.innerHTML = filtered.map(link => {
-        let domain = '';
-        try { domain = new URL(link.url).hostname.replace('www.', ''); } catch (e) { domain = link.url; }
-        const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
-        const cleanTitle = (link.title || '').trim();
-        const cleanDesc = (link.description || '').trim();
-        const isDescDistinct = cleanDesc && cleanDesc.toLowerCase() !== cleanTitle.toLowerCase();
-        const subtext = isDescDistinct ? cleanDesc : domain;
+      if (mode === 'table') {
+        grid.className = 'block';
+        grid.innerHTML = `
+          <div class="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr>
+                  <th class="px-4 py-2.5 w-8"></th>
+                  <th class="px-4 py-2.5">System</th>
+                  <th class="px-4 py-2.5">Adress / Beskrivning</th>
+                  <th class="px-4 py-2.5 text-right">Åtgärder</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                ${filtered.map(link => {
+                  let domain = '';
+                  try { domain = new URL(link.url).hostname.replace('www.', ''); } catch (e) { domain = link.url; }
+                  const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+                  const cleanTitle = (link.title || '').trim();
+                  const cleanDesc = (link.description || '').trim();
+                  const isDescDistinct = cleanDesc && cleanDesc.toLowerCase() !== cleanTitle.toLowerCase();
+                  const subtext = isDescDistinct ? cleanDesc : domain;
 
-        return `
-          <div class="link-card group relative bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800/90 border border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/20 rounded-xl p-3 shadow-sm hover:shadow-md transition-all duration-200 flex items-center justify-between gap-3 overflow-hidden cursor-pointer"
-               data-link-id="${link.id}"
-               draggable="true"
-               ondragstart="handleLinkDragStart(event, '${link.id}')"
-               ondragover="handleLinkDragOver(event, '${link.id}')"
-               ondragleave="handleLinkDragLeave(event)"
-               ondrop="handleLinkDrop(event, '${link.id}')"
-               ondragend="handleLinkDragEnd(event)">
-            <!-- Hela kortet klickbar länk som öppnar i ny flik -->
-            <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="absolute inset-0 z-0 rounded-xl" aria-label="${escapeHtml(link.title)}" draggable="false"></a>
-
-            <!-- Vänster: Logotyp/Ikon (36x36) + Titel & Subtext -->
-            <div class="flex items-center gap-3 min-w-0 flex-1 relative z-10 pointer-events-none">
-              <img src="${favicon}" alt="" class="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-slate-100 dark:bg-slate-700/60 p-1.5 object-contain shrink-0 border border-slate-200/50 dark:border-white/5" onerror="this.src='https://placehold.co/36x36/312e81/ffffff?text=L'" draggable="false" />
-              <div class="min-w-0 flex-1">
-                <div class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">${escapeHtml(link.title)}</div>
-                <div class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(subtext)}</div>
-              </div>
-            </div>
-
-            <!-- Höger: Åtgärder & Länkpil -->
-            <div class="flex items-center gap-1 shrink-0 relative z-10">
-              <div class="flex items-center gap-0.5 opacity-15 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150">
-                <button type="button" class="link-drag-handle w-7 h-7 rounded-lg flex items-center justify-center cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition" title="Dra för att ändra ordning">
-                  <i class="fa-solid fa-grip-vertical text-xs"></i>
-                </button>
-                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); openLinkModal('${link.id}')" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-brand-500 dark:hover:text-brand-400 hover:bg-slate-100 dark:hover:bg-white/10 transition" title="Redigera länk">
-                  <i class="fa-solid fa-pen text-xs"></i>
-                </button>
-                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteLink('${link.id}')" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-slate-100 dark:hover:bg-white/10 transition" title="Ta bort länk">
-                  <i class="fa-solid fa-trash text-xs"></i>
-                </button>
-              </div>
-
-              <div class="w-6 h-6 flex items-center justify-center text-slate-400 dark:text-slate-500 group-hover:text-brand-500 dark:group-hover:text-brand-400 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 pointer-events-none shrink-0" title="Öppna länk">
-                <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
-              </div>
-            </div>
+                  return `
+                    <tr class="link-card group transition"
+                        data-link-id="${link.id}"
+                        draggable="true"
+                        ondragstart="handleLinkDragStart(event, '${link.id}')"
+                        ondragover="handleLinkDragOver(event, '${link.id}')"
+                        ondragleave="handleLinkDragLeave(event)"
+                        ondrop="handleLinkDrop(event, '${link.id}')"
+                        ondragend="handleLinkDragEnd(event)">
+                      <td class="pl-3 pr-1 py-2.5 w-8">
+                        <button type="button" class="link-drag-handle w-6 h-6 rounded flex items-center justify-center cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-200 transition" title="Dra för att ändra ordning">
+                          <i class="fa-solid fa-grip-vertical text-[11px]"></i>
+                        </button>
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 min-w-0">
+                          <img src="${favicon}" alt="" class="w-7 h-7 rounded bg-slate-100 dark:bg-slate-900 p-1 object-contain shrink-0 border border-slate-200 dark:border-slate-700" onerror="this.src='https://placehold.co/32x32/237a3b/ffffff?text=L'" draggable="false" />
+                          <span class="font-semibold text-sm text-slate-900 dark:text-slate-100 group-hover:underline truncate">${escapeHtml(link.title)}</span>
+                        </a>
+                      </td>
+                      <td class="px-4 py-2.5">
+                        <div class="font-mono text-xs text-slate-500 dark:text-slate-400 truncate max-w-md">${escapeHtml(subtext)}</div>
+                      </td>
+                      <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" onclick="openLinkModal('${link.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-100 transition" title="Redigera länk">
+                            <i class="fa-solid fa-pen text-[11px]"></i>
+                          </button>
+                          <button type="button" onclick="deleteLink('${link.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-rose-400 transition" title="Ta bort länk">
+                            <i class="fa-solid fa-trash text-[11px]"></i>
+                          </button>
+                          <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 h-7 px-3 rounded border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-600 hover:text-white transition">
+                            <span>Öppna</span>
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i>
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
           </div>
         `;
-      }).join('');
+      } else {
+        grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3';
+        grid.innerHTML = filtered.map(link => {
+          let domain = '';
+          try { domain = new URL(link.url).hostname.replace('www.', ''); } catch (e) { domain = link.url; }
+          const favicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+          const cleanTitle = (link.title || '').trim();
+          const cleanDesc = (link.description || '').trim();
+          const isDescDistinct = cleanDesc && cleanDesc.toLowerCase() !== cleanTitle.toLowerCase();
+          const subtext = isDescDistinct ? cleanDesc : domain;
+
+          return `
+            <div class="link-card group relative bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-lg p-3 transition-colors duration-100 flex items-center justify-between gap-3 overflow-hidden cursor-pointer"
+                 data-link-id="${link.id}"
+                 draggable="true"
+                 ondragstart="handleLinkDragStart(event, '${link.id}')"
+                 ondragover="handleLinkDragOver(event, '${link.id}')"
+                 ondragleave="handleLinkDragLeave(event)"
+                 ondrop="handleLinkDrop(event, '${link.id}')"
+                 ondragend="handleLinkDragEnd(event)">
+              <!-- Hela kortet klickbar länk som öppnar i ny flik -->
+              <a href="${link.url}" target="_blank" rel="noopener noreferrer" class="absolute inset-0 z-0 rounded-lg" aria-label="${escapeHtml(link.title)}" draggable="false"></a>
+
+              <!-- Vänster: Logotyp/Ikon (36x36) + Titel & Subtext -->
+              <div class="flex items-center gap-3 min-w-0 flex-1 relative z-10 pointer-events-none">
+                <img src="${favicon}" alt="" class="w-9 h-9 min-w-[36px] min-h-[36px] rounded bg-slate-100 dark:bg-slate-900 p-1.5 object-contain shrink-0 border border-slate-200/50 dark:border-slate-700" onerror="this.src='https://placehold.co/36x36/237a3b/ffffff?text=L'" draggable="false" />
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-sm text-slate-800 dark:text-slate-100 truncate">${escapeHtml(link.title)}</div>
+                  <div class="font-mono text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(subtext)}</div>
+                </div>
+              </div>
+
+              <!-- Höger: Åtgärder & Länkpil -->
+              <div class="flex items-center gap-1 shrink-0 relative z-10">
+                <div class="flex items-center gap-0.5 opacity-25 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-100">
+                  <button type="button" class="link-drag-handle w-7 h-7 rounded flex items-center justify-center cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-200 transition" title="Dra för att ändra ordning">
+                    <i class="fa-solid fa-grip-vertical text-xs"></i>
+                  </button>
+                  <button type="button" onclick="event.preventDefault(); event.stopPropagation(); openLinkModal('${link.id}')" class="w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-emerald-400 transition" title="Redigera länk">
+                    <i class="fa-solid fa-pen text-xs"></i>
+                  </button>
+                  <button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteLink('${link.id}')" class="w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-rose-400 transition" title="Ta bort länk">
+                    <i class="fa-solid fa-trash text-xs"></i>
+                  </button>
+                </div>
+
+                <div class="w-6 h-6 flex items-center justify-center text-slate-400 dark:text-slate-500 group-hover:text-emerald-400 transition pointer-events-none shrink-0" title="Öppna länk">
+                  <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
 
       // Stöd för touch-enheter (surfplatta/mobil) på grepp-ikonen
       grid.querySelectorAll('.link-card').forEach(card => {
@@ -9035,41 +9197,38 @@
       } catch (e) {}
     }
 
-    function isShortcutsSidebarOpen() {
+    function applyPortalSidebarState() {
       try {
-        const saved = localStorage.getItem('portal_shortcuts_open');
-        if (saved === '0') return false;
-        if (saved === '1') return true;
+        const collapsed = localStorage.getItem('portal_sidebar_collapsed') === '1';
+        document.body.classList.toggle('portal-sidebar-collapsed', collapsed);
       } catch (e) {}
-      return window.innerWidth >= 1280;
     }
 
-    function applyShortcutsSidebarVisibility() {
-      const aside = document.getElementById('portal-shortcuts-sidebar');
-      if (!aside) return;
-      const open = isShortcutsSidebarOpen();
-      if (open) {
-        aside.classList.remove('hidden');
-        aside.classList.add('flex');
+    function closeMobileSidebar() {
+      document.body.classList.remove('portal-sidebar-mobile-open');
+    }
+
+    function togglePortalSidebar() {
+      if (window.innerWidth < 1024) {
+        document.body.classList.toggle('portal-sidebar-mobile-open');
       } else {
-        aside.classList.add('hidden');
-        aside.classList.remove('flex', 'xl:flex');
+        const nextCollapsed = !document.body.classList.contains('portal-sidebar-collapsed');
+        document.body.classList.toggle('portal-sidebar-collapsed', nextCollapsed);
+        try { localStorage.setItem('portal_sidebar_collapsed', nextCollapsed ? '1' : '0'); } catch (e) {}
       }
     }
 
+    // Behåll alias för bakåtkompatibilitet
     function toggleShortcutsSidebar() {
-      const next = !isShortcutsSidebarOpen();
-      try { localStorage.setItem('portal_shortcuts_open', next ? '1' : '0'); } catch (e) {}
-      applyShortcutsSidebarVisibility();
+      togglePortalSidebar();
     }
 
     function toggleShortcutsCustomize() {
       shortcutsCustomizeMode = !shortcutsCustomizeMode;
       const btn = document.getElementById('portal-shortcuts-customize-btn');
       if (btn) {
-        btn.className = shortcutsCustomizeMode
-          ? 'w-7 h-7 rounded-lg bg-indigo-600 text-white text-xs flex items-center justify-center transition'
-          : 'w-7 h-7 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-slate-600 dark:text-slate-300 text-xs flex items-center justify-center transition';
+        btn.style.background = shortcutsCustomizeMode ? 'var(--st-accent)' : '';
+        btn.style.color = shortcutsCustomizeMode ? 'var(--st-accent-fg)' : '';
       }
       renderShortcutsSidebar();
     }
@@ -9084,7 +9243,10 @@
 
     function runPortalShortcut(id) {
       const item = PORTAL_SHORTCUTS.find(s => s.id === id);
-      if (item && typeof item.run === 'function') item.run();
+      if (item && typeof item.run === 'function') {
+        closeMobileSidebar();
+        item.run();
+      }
     }
 
     function renderShortcutsSidebar() {
@@ -9094,32 +9256,30 @@
 
       if (shortcutsCustomizeMode) {
         container.innerHTML = `
-          <div class="text-[11px] text-slate-400 px-1 pb-1">Bocka i vilka genvägar som ska synas:</div>
+          <div class="text-[11px] px-1 pb-1" style="color: var(--st-ink-muted);">Bocka i synliga genvägar:</div>
           ${PORTAL_SHORTCUTS.map(s => {
             const checked = !hidden.has(s.id);
             return `
-              <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-100/70 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70 text-xs text-slate-700 dark:text-slate-200 cursor-pointer hover:border-sky-500/40 transition">
+              <label class="flex items-center gap-2 px-2 py-1 rounded text-xs cursor-pointer transition" style="color: var(--st-ink);">
                 <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleShortcutVisibility('${s.id}', this.checked)" class="accent-emerald-500 rounded cursor-pointer" />
                 <span class="truncate">${escapeAccHtml(s.label)}</span>
               </label>
             `;
           }).join('')}
-          <button type="button" onclick="toggleShortcutsCustomize()" class="w-full mt-2 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">Klar</button>
+          <button type="button" onclick="toggleShortcutsCustomize()" class="w-full mt-2 h-7 rounded bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold transition">Klar</button>
         `;
         return;
       }
 
       const visibleItems = PORTAL_SHORTCUTS.filter(s => !hidden.has(s.id));
       if (!visibleItems.length) {
-        container.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">Inga genvägar valda. Klicka på ✎ ovan för att välja.</div>`;
+        container.innerHTML = `<div class="text-[11px] px-2 py-2" style="color: var(--st-ink-dim);">Inga genvägar valda. Klicka ✎ ovan.</div>`;
         return;
       }
 
-      const neutralBtnCls = 'bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700/90 border-slate-200 dark:border-slate-700/70 text-slate-700 dark:text-slate-200';
-
       container.innerHTML = visibleItems.map(s => `
-        <button type="button" onclick="runPortalShortcut('${s.id}')" class="w-full text-left px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-2 transition ${neutralBtnCls}">
-          <i class="fa-solid ${s.icon} text-[11px] opacity-80 w-3.5 text-center shrink-0"></i>
+        <button type="button" onclick="runPortalShortcut('${s.id}')" class="st-shortcut-item">
+          <i class="fa-solid ${s.icon}"></i>
           <span class="truncate">${escapeAccHtml(s.label)}</span>
         </button>
       `).join('');
@@ -9127,7 +9287,7 @@
 
     function initShortcutsSidebar() {
       renderShortcutsSidebar();
-      applyShortcutsSidebarVisibility();
+      applyPortalSidebarState();
     }
 
     // ==================== INITIALISERING ====================

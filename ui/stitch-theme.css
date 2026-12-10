@@ -1,0 +1,578 @@
+/* ==================== GOOGLE STITCH DESIGN SYSTEM (DARK-FIRST + WARM STONE LIGHT) ==================== */
+/* Digitala Hjälpmedel — Crisp technical flatness, 1px borders, zero drop shadows, Manrope + Open Sans + Spline Sans Mono */
+
+:root {
+  /* Light theme (Google Stitch original Nordic warm stone) */
+  --st-bg: #f9faf2;
+  --st-sidebar: #f3f4ed;
+  --st-surface: #ffffff;
+  --st-surface-alt: #edefe7;
+  --st-hover: #e7e9e1;
+  --st-input: #ffffff;
+  --st-border: #c2c9bb;
+  --st-border-subtle: #dce2d6;
+  --st-ink: #191c18;
+  --st-ink-muted: #42493e;
+  --st-ink-dim: #687063;
+  --st-terracotta: #ac3400;
+  --st-terracotta-bg: #ffdbd0;
+  --st-terracotta-ink: #5d1800;
+
+  /* Default accent: Forest Green (Stitch) */
+  --st-accent: #154212;
+  --st-accent-hover: #2d5a27;
+  --st-accent-fg: #ffffff;
+  --st-accent-soft: #d7f0d3;
+  --st-accent-border: #96cb8f;
+  --st-accent-ink: #154212;
+}
+
+html.dark {
+  /* Dark theme (Stitch architecture adapted to calm charcoal-slate) */
+  --st-bg: #0d1117;
+  --st-sidebar: #121720;
+  --st-surface: #161d27;
+  --st-surface-alt: #1a222f;
+  --st-hover: #1f2938;
+  --st-input: #0f141c;
+  --st-border: #253041;
+  --st-border-subtle: #1d2635;
+  --st-ink: #eef2f6;
+  --st-ink-muted: #93a1b5;
+  --st-ink-dim: #6c7a8e;
+  --st-terracotta: #ea580c;
+  --st-terracotta-bg: rgba(234, 88, 12, 0.16);
+  --st-terracotta-ink: #fb923c;
+
+  /* Dark + Forest Green (Stitch default) */
+  --st-accent: #237a3b;
+  --st-accent-hover: #2d954a;
+  --st-accent-fg: #ffffff;
+  --st-accent-soft: rgba(35, 122, 59, 0.22);
+  --st-accent-border: rgba(74, 222, 128, 0.35);
+  --st-accent-ink: #6ee798;
+}
+
+/* Optional Indigo accent toggle (portal's classic accent on Stitch layout) */
+html[data-accent="indigo"] {
+  --st-accent: #4338ca;
+  --st-accent-hover: #4f46e5;
+  --st-accent-fg: #ffffff;
+  --st-accent-soft: #e0e7ff;
+  --st-accent-border: #a5b4fc;
+  --st-accent-ink: #3730a3;
+}
+
+html.dark[data-accent="indigo"] {
+  --st-accent: #4f46e5;
+  --st-accent-hover: #6366f1;
+  --st-accent-fg: #ffffff;
+  --st-accent-soft: rgba(99, 102, 241, 0.22);
+  --st-accent-border: rgba(129, 140, 248, 0.42);
+  --st-accent-ink: #a5b4fc;
+}
+
+/* ==================== BASE & TYPOGRAPHY ==================== */
+body.stitch-portal {
+  background-color: var(--st-bg) !important;
+  color: var(--st-ink) !important;
+}
+
+body.stitch-portal:not(.portal-game-active) {
+  font-family: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+body.stitch-portal:not(.portal-game-active) h1,
+body.stitch-portal:not(.portal-game-active) h2,
+body.stitch-portal:not(.portal-game-active) h3,
+body.stitch-portal:not(.portal-game-active) button,
+body.stitch-portal:not(.portal-game-active) thead th,
+#portal-sidebar,
+#portal-topbar {
+  font-family: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+body.stitch-portal:not(.portal-game-active) main section:not(#view-game) .font-mono,
+body.stitch-portal:not(.portal-game-active) main section:not(#view-game) code,
+body.stitch-portal:not(.portal-game-active) main section:not(#view-game) kbd {
+  font-family: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== APP SHELL: LEFT SIDEBAR + FLUID WORKSPACE ==================== */
+#portal-app-shell {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background-color: var(--st-bg);
+  color: var(--st-ink);
+}
+
+#portal-sidebar {
+  width: 264px;
+  flex-shrink: 0;
+  background-color: var(--st-sidebar);
+  border-right: 1px solid var(--st-border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
+  transition: width 160ms ease-out, transform 180ms cubic-bezier(0.2, 0, 0, 1);
+  overflow: hidden;
+}
+
+/* Desktop collapsed sidebar */
+@media (min-width: 1024px) {
+  body.portal-sidebar-collapsed #portal-sidebar {
+    width: 0 !important;
+    border-right-width: 0 !important;
+    pointer-events: none;
+  }
+}
+
+/* Mobile slide-over drawer */
+@media (max-width: 1023.98px) {
+  #portal-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    height: 100dvh;
+    transform: translateX(-100%);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  body.portal-sidebar-mobile-open #portal-sidebar {
+    transform: translateX(0);
+  }
+}
+
+#portal-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.55);
+  z-index: 35;
+  display: none;
+}
+
+@media (max-width: 1023.98px) {
+  body.portal-sidebar-mobile-open #portal-sidebar-backdrop {
+    display: block;
+  }
+}
+
+/* Sidebar header brand + Goran Ageton avatar */
+.st-brand-block {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--st-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.st-avatar-frame {
+  width: 46px;
+  height: 46px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid var(--st-accent);
+  background: var(--st-surface);
+  flex-shrink: 0;
+}
+
+.st-brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--st-ink);
+  letter-spacing: -0.01em;
+}
+
+.st-brand-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--st-ink-muted);
+  margin-top: 2px;
+}
+
+/* Sidebar navigation items */
+.st-nav-group-label {
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--st-ink-dim);
+}
+
+.st-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--st-ink);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-nav-item:hover {
+  background-color: var(--st-hover);
+}
+
+.st-nav-item .st-nav-icon {
+  width: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--st-ink-muted);
+  flex-shrink: 0;
+  transition: color 100ms ease-out;
+}
+
+.st-nav-item:hover .st-nav-icon {
+  color: var(--st-ink);
+}
+
+.st-nav-item.is-active {
+  background-color: var(--st-accent);
+  color: var(--st-accent-fg);
+  border-color: var(--st-accent);
+}
+
+.st-nav-item.is-active .st-nav-icon {
+  color: var(--st-accent-fg);
+}
+
+/* Shortcuts inside sidebar */
+.st-shortcut-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--st-ink-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-shortcut-item:hover {
+  background-color: var(--st-hover);
+  color: var(--st-ink);
+}
+
+.st-shortcut-item i {
+  color: var(--st-accent-ink);
+  font-size: 11px;
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* Sidebar footer utility bar */
+.st-sidebar-footer {
+  padding: 10px 12px;
+  border-top: 1px solid var(--st-border);
+  background-color: var(--st-sidebar);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.st-util-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--st-ink-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out;
+}
+
+.st-util-btn:hover {
+  background-color: var(--st-hover);
+  color: var(--st-ink);
+  border-color: var(--st-border);
+}
+
+.st-util-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+/* ==================== WORKSPACE & TOP CONTEXT BAR ==================== */
+#portal-workspace {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--st-bg);
+}
+
+#portal-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background-color: var(--st-surface);
+  border-bottom: 1px solid var(--st-border);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  #portal-topbar {
+    padding: 10px 14px;
+  }
+}
+
+#portal-page-title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--st-ink);
+  margin: 0;
+}
+
+#portal-page-subtitle {
+  font-size: 12.5px;
+  color: var(--st-ink-muted);
+  margin: 2px 0 0;
+}
+
+/* Main workspace padding */
+#portal-main {
+  flex: 1 1 auto;
+  width: 100%;
+  padding: 20px 24px 28px;
+}
+
+@media (max-width: 640px) {
+  #portal-main {
+    padding: 12px 12px 20px;
+  }
+}
+
+/* ==================== GAME MODE COMPATIBILITY ==================== */
+body.portal-game-active #portal-app-shell {
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.portal-game-active #portal-workspace {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+body.portal-game-active #portal-topbar {
+  padding: 6px 14px !important;
+}
+
+body.portal-game-active #portal-page-subtitle {
+  display: none !important;
+}
+
+body.portal-game-active #portal-main {
+  padding: 6px 10px !important;
+}
+
+/* ==================== CRISP TECHNICAL FLATNESS ACROSS ALL 10 VIEWS (EXKL. SPEL) ==================== */
+/* Surface normalization: calm tonal stepping + crisp 1px borders + zero decorative drop shadows */
+body.stitch-portal main section:not(#view-game) .rounded-3xl,
+body.stitch-portal main section:not(#view-game) .rounded-2xl {
+  border-radius: 6px !important;
+}
+
+body.stitch-portal main section:not(#view-game) .rounded-xl {
+  border-radius: 5px !important;
+}
+
+body.stitch-portal main section:not(#view-game) .shadow-sm,
+body.stitch-portal main section:not(#view-game) .shadow,
+body.stitch-portal main section:not(#view-game) .shadow-md,
+body.stitch-portal main section:not(#view-game) .shadow-lg {
+  box-shadow: none !important;
+}
+
+/* Primary surface cards inside views */
+body.stitch-portal main section:not(#view-game) > div[class*="bg-white"],
+body.stitch-portal main section:not(#view-game) > div > div[class*="bg-white"],
+body.stitch-portal main section:not(#view-game) .link-card {
+  background-color: var(--st-surface) !important;
+  border-color: var(--st-border) !important;
+}
+
+/* Secondary / inset surface containers */
+html.dark body.stitch-portal main section:not(#view-game) [class*="dark:bg-slate-900"],
+html.dark body.stitch-portal main section:not(#view-game) [class*="dark:bg-slate-950"] {
+  background-color: var(--st-sidebar) !important;
+}
+
+html.dark body.stitch-portal main section:not(#view-game) [class*="dark:bg-slate-800"] {
+  background-color: var(--st-surface) !important;
+}
+
+html:not(.dark) body.stitch-portal main section:not(#view-game) .bg-slate-50,
+html:not(.dark) body.stitch-portal main section:not(#view-game) .bg-slate-100 {
+  background-color: var(--st-sidebar) !important;
+}
+
+html:not(.dark) body.stitch-portal main section:not(#view-game) .bg-white {
+  background-color: var(--st-surface) !important;
+}
+
+/* Crisp structural borders */
+body.stitch-portal main section:not(#view-game) [class*="border-slate-"],
+body.stitch-portal main section:not(#view-game) [class*="dark:border-slate-"] {
+  border-color: var(--st-border) !important;
+}
+
+/* Crisp form inputs & selects */
+body.stitch-portal main section:not(#view-game) input[type="text"],
+body.stitch-portal main section:not(#view-game) input[type="search"],
+body.stitch-portal main section:not(#view-game) input[type="number"],
+body.stitch-portal main section:not(#view-game) input[type="url"],
+body.stitch-portal main section:not(#view-game) input[type="date"],
+body.stitch-portal main section:not(#view-game) select,
+body.stitch-portal main section:not(#view-game) textarea {
+  background-color: var(--st-input) !important;
+  border-color: var(--st-border) !important;
+  color: var(--st-ink) !important;
+  border-radius: 5px !important;
+}
+
+body.stitch-portal main section:not(#view-game) input:focus,
+body.stitch-portal main section:not(#view-game) select:focus,
+body.stitch-portal main section:not(#view-game) textarea:focus {
+  border-color: var(--st-accent) !important;
+  box-shadow: 0 0 0 1px var(--st-accent) !important;
+  outline: none !important;
+}
+
+/* Crisp operational tables across ALL modules */
+body.stitch-portal main section:not(#view-game) thead {
+  background-color: var(--st-sidebar) !important;
+  border-bottom: 1px solid var(--st-border) !important;
+}
+
+body.stitch-portal main section:not(#view-game) thead th {
+  color: var(--st-ink-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+}
+
+body.stitch-portal main section:not(#view-game) tbody tr {
+  border-color: var(--st-border-subtle) !important;
+  transition: background-color 100ms ease-out;
+}
+
+body.stitch-portal main section:not(#view-game) tbody tr:hover {
+  background-color: var(--st-hover) !important;
+}
+
+/* Dynamic accent binding for primary buttons, active pills & pagination */
+body.stitch-portal .bg-brand-600,
+body.stitch-portal main section:not(#view-game) .bg-indigo-600 {
+  background-color: var(--st-accent) !important;
+  border-color: var(--st-accent) !important;
+  color: var(--st-accent-fg) !important;
+}
+
+body.stitch-portal .hover\:bg-brand-500:hover,
+body.stitch-portal main section:not(#view-game) .hover\:bg-indigo-500:hover,
+body.stitch-portal main section:not(#view-game) .hover\:bg-indigo-600:hover {
+  background-color: var(--st-accent-hover) !important;
+  border-color: var(--st-accent-hover) !important;
+}
+
+/* Modals harmonized with Stitch dark/light tokens */
+body.stitch-portal div[id$="-modal"] > div,
+body.stitch-portal #auth-lock-screen > div {
+  background-color: var(--st-surface) !important;
+  border-color: var(--st-border) !important;
+  border-radius: 8px !important;
+}
+
+/* Link view mode switch pill */
+.st-segmented {
+  display: inline-flex;
+  border: 1px solid var(--st-border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--st-sidebar);
+}
+
+.st-segmented button {
+  padding: 0 10px;
+  height: 36px;
+  min-height: 36px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--st-ink-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.st-segmented button:hover {
+  color: var(--st-ink);
+  background: var(--st-hover);
+}
+
+.st-segmented button.is-active {
+  background: var(--st-accent);
+  color: var(--st-accent-fg);
+}
+
+/* Compact control heights in Evondos Licens (preserve compact 32px filter bar!) */
+#view-evondosLicens select:not(tbody select),
+#view-evondosLicens input[type="text"]:not(tbody input),
+#view-evondosLicens input[type="number"]:not(tbody input) {
+  height: 34px !important;
+  min-height: 34px !important;
+  font-size: 12.5px !important;
+}
+
+#view-evondosLicens button:not(tbody button) {
+  min-height: 30px !important;
+  font-size: 12.5px !important;
+}
