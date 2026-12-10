@@ -12,7 +12,7 @@
     { id: 'planerad', label: 'Planerad', cls: 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40' },
     { id: 'paborjad', label: 'Påbörjad', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40' },
     { id: 'klar', label: 'Klar (90526 + nytt ID)', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/40' },
-    { id: 'klar_behall', label: 'Klar (behåll ID)', cls: 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border-teal-500/40' },
+    { id: 'klar_behall', label: 'Klar (behåll ID) Lager 87', cls: 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border-teal-500/40' },
     { id: 'raderad', label: 'Radera', filterLabel: 'Raderad', cls: 'bg-rose-500/15 text-rose-500 dark:text-rose-300 border-rose-500/40' }
   ];
 
@@ -613,7 +613,7 @@
       case 'klar':
         return { title: 'Klar (90526)', desc: 'Maskiner förlängda på artikel 90526 (från Crystal eller manuellt klarmarkerade med nytt ID).' };
       case 'klar_behall':
-        return { title: 'Klar (behåll ID)', desc: 'Maskiner som manuellt markerats som Klar med oförändrat individnummer, artikel och serienummer.' };
+        return { title: 'Klar (behåll ID) Lager 87', desc: 'Maskiner som manuellt markerats som Klar (behåll ID) Lager 87 med oförändrat individnummer, artikel och serienummer.' };
       default:
         return { title: 'Alla / Hela listan', desc: 'Samtliga aktiva maskiner i Crystal-rapporten (exkl. manuellt raderade).' };
     }
@@ -770,7 +770,7 @@
       {
         id: 'klar_behall',
         icon: '🩵',
-        title: 'Klar (behåll ID)',
+        title: 'Klar (behåll ID) Lager 87',
         count: cntKlarBehall,
         sub: 'Oförändrat ID',
         activeCls: 'border-teal-500 bg-teal-500/15 ring-1 ring-teal-500/40',
@@ -823,7 +823,7 @@
             <button type="button" onclick="window.portalEvondosLicens.openKlarExportPreview()"
               ${cntAllKlar === 0 ? 'disabled' : ''}
               class="h-9 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-40 disabled:cursor-not-allowed text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 text-xs font-bold transition inline-flex items-center gap-1.5"
-              title="Exportera klarmarkerade rader (Klar 90526 & Klar behåll ID) till egen Excel-fil">
+              title="Exportera klarmarkerade rader (Klar 90526 & Klar behåll ID Lager 87) till egen Excel-fil">
               <i class="fa-solid fa-circle-check"></i>
               <span>Exportera klara (${cntAllKlar})</span>
             </button>
@@ -1056,7 +1056,7 @@
                 if (x.isDeleted) {
                   licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-300 border border-rose-500/30">🗑️ Raderad</span>';
                 } else if (x.bucket === 'klar_behall') {
-                  licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30">🩵 Klar (behåll ID)</span>';
+                  licBadge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-500/15 text-teal-600 dark:text-teal-300 border border-teal-500/30">🩵 Klar (behåll ID) Lager 87</span>';
                 } else if (x.bucket === 'klar') {
                   licBadge = x.isCrystalRenewal
                     ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30" title="Automatiskt klarmarkerad från artikel 90526 i Crystal">✅ Klar • Crystal</span>'
@@ -1421,7 +1421,7 @@
     ];
 
     const toRow = x => [
-      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID)' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
+      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID) Lager 87' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
       getWorkStatusDef(x.workStatus).label,
       x.individ,
       x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? x.origIndivid : '',
@@ -1446,7 +1446,7 @@
     if (onlyKlar) {
       const klarSheets = [];
       if (klar90526.length) klarSheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
-      if (klarBehall.length) klarSheets.push({ name: 'Klar (behåll ID)', headers, rows: klarBehall.map(toRow), colWidths });
+      if (klarBehall.length) klarSheets.push({ name: 'Klar (behåll ID) Lager 87', headers, rows: klarBehall.map(toRow), colWidths });
       return klarSheets;
     }
 
@@ -1460,7 +1460,7 @@
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
     if (lager.length) sheets.push({ name: 'På lager', headers, rows: lager.map(toRow), colWidths });
     if (klar90526.length) sheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
-    if (klarBehall.length) sheets.push({ name: 'Klar (behåll ID)', headers, rows: klarBehall.map(toRow), colWidths });
+    if (klarBehall.length) sheets.push({ name: 'Klar (behåll ID) Lager 87', headers, rows: klarBehall.map(toRow), colWidths });
     if (scrap.length) sheets.push({ name: 'Skrotningskoder', headers, rows: scrap.map(toRow), colWidths });
     sheets.push({ name: 'Alla rensade', headers, rows: active.map(toRow), colWidths });
 
