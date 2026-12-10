@@ -11,12 +11,12 @@ Portalen hade vuxit till 10 huvudflikar i en trång toppmeny plus en separat hö
    - Ersätter den tidigare toppfliksraden och högerpanelen med en `276px` hopfällbar vänstermeny (`#portal-sidebar`) som på mobil/surfplatta öppnas som sidodraglåda.
    - Visar **Digitala Hjälpmedel / Goran Ageton** med `profile.jpg` i tydlig `80×80px`-ram (+75 % större bild med bibehållen `14px`/`12px`-textstorlek) högst upp i sidomenyn.
    - Grupperar de 10 vyerna i *Översikt & Stöd*, *Drift & Lager*, *Verktyg* samt *Mina genvägar* (med bibehållen anpassningsfunktion).
-   - Samlar *Backup*, *Importera*, *Accentfärg*, *Tema (Mörkt/Ljust)* och *Lås* i sidomenyns fot.
-2. **Stitch-designsystem i mörkt tema + valbar accent (`ui/stitch-theme.css`):**
-   - Mörkt tema är standard (`#0d1117` bas, `#121720` sidomeny/tabellhuvuden, `#161d27` ytor, `#253041` skarpa `1px`-ramar, noll tunga skuggor).
-   - Ljust läge (☀️) använder Google Stitchs nordiska varma stenton (`#f9faf2`).
+   - Samlar *Backup*, *Importera*, *Accentfärg*, *Tema (Antigravity Svart / Mörkt Skiffer / Ljust)* och *Lås* i sidomenyns fot.
+2. **Antigravity Svart + Stitch-designsystem (`ui/stitch-theme.css`, `lagerkontroll/lagerkontroll.css`):**
+   - **Antigravity Svart** (`data-theme="antigravity"`) är nytt standardtema — ren obsidian-palett matchad mot Antigravity (`#070708` arbetsyta, `#111114` sidomeny/sidhuvud/tabellhuvuden, `#151519` kortytor, `#1f1f24` hover/aktiv piller, `#27272c`/`#36363b` skarpa `1px`-ramar, `#f4f4f6`/`#a1a1aa` neutral zinc-text).
+   - 3-läges temaväxlare i sidofoten växlar i cykeln **Antigravity Svart → Mörkt (Skiffer `#0d1117`) → Ljust (Stitch `#f9faf2`)** och sparas i `localStorage` (`dh_theme`).
    - Typografi: **Manrope** (rubriker/nav), **Open Sans** (brödtext/tabeller) och **Spline Sans Mono** (individnr, serienr, artikelnr, URL:er med `tabular-nums`).
-   - Enkel 1-klicksväxel mellan **Skogsgrön (Stitch)** (standard) och **Indigo (tidigare accent)** sparad i `localStorage`.
+   - 3-läges accentväxlare (liten färgpunkt i sidofoten) växlar mellan **Antigravity Ren (Monokrom)** (standard: diskret `#1f1f24`-piller i meny/tabell-kortväxel och skarp ljus CTA-knapp `#e4e4e7` med svart text `#09090b`), **Skogsgrön (Stitch)** och **Indigo**, sparat i `localStorage` (`dh_stitch_accent`).
 3. **Enhetlig Tabell- och Kortvy på alla tre flikar under *Översikt & Stöd*:**
    - **Länkar**, **Lathundar & Guider** och **Anteckningar & Larm** har samma raka verktygsrad med sök, filter, **`Tabell | Kort`**-växel (Tabell som standard, sparas i `localStorage`) och primärknapp.
    - Alla bilagor (PDF/Word/Excel/Bilder), stor läsvy, larmstatus, ljudtest och dra-och-släpp fungerar 100 % i båda visningslägena.

@@ -1,18 +1,18 @@
 /* ==================== LAGERKONTROLL & INVENTERING (SCOPED & ENHETLIG MED STITCH-TEMAT) ==================== */
 #view-lagerkontroll {
-  --lk-bg-canvas: var(--st-bg, #0d1117);
-  --lk-bg-card: var(--st-surface, #161d27);
-  --lk-bg-card-alt: var(--st-sidebar, #121720);
-  --lk-bg-hover: var(--st-hover, #1f2938);
-  --lk-border-color: var(--st-border, #253041);
-  --lk-border-strong: var(--st-border, #334155);
-  --lk-text-main: var(--st-ink, #eef2f6);
-  --lk-text-secondary: var(--st-ink, #cbd5e1);
-  --lk-text-muted: var(--st-ink-muted, #93a1b5);
-  --lk-text-dim: var(--st-ink-dim, #6c7a8e);
-  --lk-accent: var(--st-accent-ink, #6ee798);
-  --lk-accent-hover: var(--st-accent-hover, #2d954a);
-  --lk-accent-dark: var(--st-accent-fg, #ffffff);
+  --lk-bg-canvas: var(--st-bg, #070708);
+  --lk-bg-card: var(--st-surface, #151519);
+  --lk-bg-card-alt: var(--st-sidebar, #111114);
+  --lk-bg-hover: var(--st-hover, #1f1f24);
+  --lk-border-color: var(--st-border, #27272c);
+  --lk-border-strong: var(--st-border-strong, var(--st-border, #36363b));
+  --lk-text-main: var(--st-ink, #f4f4f6);
+  --lk-text-secondary: var(--st-ink, #e4e4e7);
+  --lk-text-muted: var(--st-ink-muted, #a1a1aa);
+  --lk-text-dim: var(--st-ink-dim, #71717a);
+  --lk-accent: var(--st-accent, #e4e4e7);
+  --lk-accent-hover: var(--st-accent-hover, #ffffff);
+  --lk-accent-dark: var(--st-accent-fg, #09090b);
   --lk-emerald: #34d399;
   --lk-emerald-bg: rgba(16, 185, 129, 0.14);
   --lk-emerald-border: #10b981;
@@ -143,7 +143,7 @@
 
 #view-lagerkontroll .lk-btn-primary {
   background-color: var(--lk-accent);
-  color: #020617;
+  color: var(--lk-accent-dark);
 }
 
 #view-lagerkontroll .lk-btn-primary:hover:not(:disabled) {
@@ -151,13 +151,13 @@
 }
 
 #view-lagerkontroll .lk-btn-secondary {
-  background-color: #1e293b;
+  background-color: var(--lk-bg-card-alt);
   border-color: var(--lk-border-strong);
   color: var(--lk-text-main);
 }
 
 #view-lagerkontroll .lk-btn-secondary:hover:not(:disabled) {
-  background-color: #334155;
+  background-color: var(--lk-bg-hover);
 }
 
 #view-lagerkontroll .lk-btn-danger {

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="sv" class="dark">
+<html lang="sv" class="dark" data-theme="antigravity" data-accent="mono">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0d1117" />
+  <meta name="theme-color" content="#070708" />
   <link rel="icon" type="image/svg+xml" href="/icon-192x192.svg" />
   <link rel="apple-touch-icon" href="/icon-192x192.png" />
   <link rel="manifest" href="/manifest.json" />
@@ -173,7 +173,7 @@
   </style>
 </head>
 
-<body class="stitch-portal bg-slate-50 dark:bg-[#0d1117] text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-150">
+<body class="stitch-portal bg-slate-50 dark:bg-[#070708] text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-150">
 
   <!-- ==================== LÖSENORDSLÅS (LOCK SCREEN) ==================== -->
   <div id="auth-lock-screen" class="fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4 transition-opacity duration-300">
@@ -337,11 +337,11 @@
           </label>
         </div>
         <div class="flex items-center gap-0.5">
-          <button type="button" id="portal-accent-btn" onclick="togglePortalAccent()" class="st-util-btn st-util-icon-btn" title="Växla accentfärg (Skogsgrön / Indigo)">
-            <span id="portal-accent-dot" class="w-3 h-3 rounded-full inline-block border border-white/30" style="background: var(--st-accent);"></span>
+          <button type="button" id="portal-accent-btn" onclick="togglePortalAccent()" class="st-util-btn st-util-icon-btn" title="Växla accentfärg (Antigravity Ren / Skogsgrön / Indigo)">
+            <span id="portal-accent-dot" class="w-3 h-3 rounded-full inline-block border" style="background: var(--st-accent); border-color: var(--st-border-strong);"></span>
           </button>
-          <button type="button" onclick="toggleTheme()" class="st-util-btn st-util-icon-btn" title="Växla mörkt / ljust tema">
-            <i id="theme-icon" class="fa-solid fa-sun text-amber-400 text-xs"></i>
+          <button type="button" id="portal-theme-btn" onclick="toggleTheme()" class="st-util-btn st-util-icon-btn" title="Växla tema (Antigravity Svart / Mörkt Skiffer / Ljust)">
+            <i id="theme-icon" class="fa-solid fa-moon text-zinc-200 text-xs"></i>
           </button>
           <button type="button" onclick="lockPortal()" class="st-util-btn st-util-icon-btn hover:!text-rose-400" title="Lås portalen">
             <i class="fa-solid fa-lock text-xs"></i>
@@ -3052,56 +3052,99 @@
       document.getElementById('confirm-modal').classList.add('hidden');
     }
 
-    // ==================== MÖRKT LÄGE SOM STANDARD ====================
-    function enforceDefaultDarkMode() {
-      const savedTheme = localStorage.getItem('dh_theme');
-      if (!savedTheme || savedTheme === 'dark') {
-        document.documentElement.classList.add('dark');
-        localStorage.setItem('dh_theme', 'dark');
+    // ==================== TEMA & ACCENT (ANTIGRAVITY SVART SOM STANDARD) ====================
+    const PORTAL_THEMES = ['antigravity', 'dark', 'light'];
+    const PORTAL_THEME_META = {
+      antigravity: { label: 'Antigravity Svart', metaColor: '#070708', icon: 'fa-solid fa-moon text-zinc-200 text-xs', nextLabel: 'Mörkt Skiffer' },
+      dark:        { label: 'Mörkt (Skiffer)',   metaColor: '#0d1117', icon: 'fa-solid fa-cloud-moon text-sky-400 text-xs', nextLabel: 'Ljust' },
+      light:       { label: 'Ljust (Stitch)',    metaColor: '#f9faf2', icon: 'fa-solid fa-sun text-amber-500 text-xs', nextLabel: 'Antigravity Svart' }
+    };
+
+    const PORTAL_ACCENTS = ['mono', 'forest', 'indigo'];
+    const PORTAL_ACCENT_LABELS = {
+      mono: 'Antigravity Ren (Monokrom)',
+      forest: 'Skogsgrön (Stitch)',
+      indigo: 'Indigo'
+    };
+
+    function applyPortalTheme(mode) {
+      const valid = PORTAL_THEMES.includes(mode) ? mode : 'antigravity';
+      const html = document.documentElement;
+      html.setAttribute('data-theme', valid);
+      if (valid === 'light') {
+        html.classList.remove('dark');
       } else {
-        document.documentElement.classList.remove('dark');
+        html.classList.add('dark');
       }
-      initPortalAccent();
+      try { localStorage.setItem('dh_theme', valid); } catch (e) {}
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', PORTAL_THEME_META[valid].metaColor);
+      }
       updateThemeIcon();
     }
 
+    function enforceDefaultDarkMode() {
+      try {
+        if (!localStorage.getItem('dh_ag_default_v1')) {
+          localStorage.setItem('dh_theme', 'antigravity');
+          localStorage.setItem('dh_stitch_accent', 'mono');
+          localStorage.setItem('dh_ag_default_v1', '1');
+        }
+      } catch (e) {}
+      const savedTheme = localStorage.getItem('dh_theme') || 'antigravity';
+      applyPortalTheme(savedTheme);
+      initPortalAccent();
+    }
+
     function initPortalAccent() {
-      const saved = localStorage.getItem('dh_stitch_accent') || 'forest';
-      document.documentElement.setAttribute('data-accent', saved === 'indigo' ? 'indigo' : 'forest');
+      const saved = localStorage.getItem('dh_stitch_accent') || 'mono';
+      const valid = PORTAL_ACCENTS.includes(saved) ? saved : 'mono';
+      document.documentElement.setAttribute('data-accent', valid);
       updateAccentLabels();
     }
 
     function togglePortalAccent() {
-      const curr = document.documentElement.getAttribute('data-accent') || 'forest';
-      const next = curr === 'forest' ? 'indigo' : 'forest';
+      const curr = document.documentElement.getAttribute('data-accent') || 'mono';
+      const idx = PORTAL_ACCENTS.indexOf(curr);
+      const next = PORTAL_ACCENTS[(idx + 1) % PORTAL_ACCENTS.length];
       document.documentElement.setAttribute('data-accent', next);
       try { localStorage.setItem('dh_stitch_accent', next); } catch (e) {}
       updateAccentLabels();
       if (typeof showToast === 'function') {
-        showToast(next === 'forest' ? 'Accentfärg: Skogsgrön (Stitch)' : 'Accentfärg: Indigo');
+        showToast('Accentfärg: ' + (PORTAL_ACCENT_LABELS[next] || next));
       }
     }
 
     function updateAccentLabels() {
-      const curr = document.documentElement.getAttribute('data-accent') || 'forest';
+      const curr = document.documentElement.getAttribute('data-accent') || 'mono';
       const lbl = document.getElementById('portal-accent-name');
-      if (lbl) lbl.textContent = curr === 'forest' ? 'Skogsgrön' : 'Indigo';
+      if (lbl) lbl.textContent = PORTAL_ACCENT_LABELS[curr] || curr;
+      const btn = document.getElementById('portal-accent-btn');
+      if (btn) {
+        const nextIdx = (PORTAL_ACCENTS.indexOf(curr) + 1) % PORTAL_ACCENTS.length;
+        const nextLabel = PORTAL_ACCENT_LABELS[PORTAL_ACCENTS[nextIdx]];
+        btn.title = 'Accent: ' + (PORTAL_ACCENT_LABELS[curr] || curr) + ' (klicka för ' + nextLabel + ')';
+      }
     }
 
     function toggleTheme() {
-      const isDark = document.documentElement.classList.toggle('dark');
-      localStorage.setItem('dh_theme', isDark ? 'dark' : 'light');
-      updateThemeIcon();
+      const curr = document.documentElement.getAttribute('data-theme') || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      const idx = PORTAL_THEMES.indexOf(curr);
+      const next = PORTAL_THEMES[(idx + 1) % PORTAL_THEMES.length];
+      applyPortalTheme(next);
+      if (typeof showToast === 'function') {
+        showToast('Tema: ' + PORTAL_THEME_META[next].label);
+      }
     }
 
     function updateThemeIcon() {
+      const curr = document.documentElement.getAttribute('data-theme') || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+      const meta = PORTAL_THEME_META[curr] || PORTAL_THEME_META.antigravity;
       const icon = document.getElementById('theme-icon');
-      if (!icon) return;
-      if (document.documentElement.classList.contains('dark')) {
-        icon.className = 'fa-solid fa-sun text-amber-400 text-xs';
-      } else {
-        icon.className = 'fa-solid fa-moon text-slate-700 text-xs';
-      }
+      if (icon) icon.className = meta.icon;
+      const btn = document.getElementById('portal-theme-btn');
+      if (btn) btn.title = 'Tema: ' + meta.label + ' (klicka för ' + meta.nextLabel + ')';
     }
 
     const PORTAL_TAB_META = {
