@@ -1,6 +1,6 @@
 # Ordlista – Digitala Hjälpmedel Portalen
 
-Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på **Evondos Licens (3-årsbevakning)**.
+Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på **Evondos Licens (Licensplanering)** och **Rekondplanering**.
 
 ---
 
@@ -16,7 +16,10 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   Artikelnummer i Crystal-rapporten och vid licensförlängning.  
   - `83322`: Läkemedelsautomat Evondos E300 med administrationstjänst.  
   - `87613`: Läkemedelsautomat Evondos Anna med administrationstjänst.  
-  - `90526`: **Licensförlängning Evondos** – nytt artikelnummer som automatiskt sätts på både `83322` och `87613` när `Licensstatus` ändras till **Klar**.
+  - `90526`: **Licensförlängning Evondos** – artikelnummer som dels sätts automatiskt på `83322`/`87613` vid manuell klarmarkering (`Klar (90526 + nytt ID)`), och dels kan finnas med direkt i nyare Crystal-rapporter. Rader som kommer in som `90526` från Crystal flyttas automatiskt till **Klar** med bibehållet ID (`Klar (behåll ID)`).
+
+- **90526-avstämning (100 % serienr-matchning)**  
+  Automatisk dubblettrensning vid import av Crystal-rapport: om filen innehåller en `90526`-rad vars individnummer består av exakt 2-siffrigt år följt av en äldre `83322`/`87613`-rads exakta serienummer (t.ex. `26PP018995` ↔ `PP018995`), eller har identiskt serienummer, rensas den äldre raden automatiskt bort så att redan förlängda maskiner inte ligger kvar under *Passerat 3 år* eller *Snart dags*.
 
 - **Förlängt individnummer (`<ÅÅ><Serienr>`)**  
   När en maskin klarmarkeras (`Klar`) ändras individnumret automatiskt till det 2-siffriga klarmarkeringsåret följt av serienumret (t.ex. `2195194` + `PP018995` → `26PP018995` år 2026, `27PP018995` år 2027) och fältet `Serienr` töms. Originalvärdena sparas i bakgrunden och återställs automatiskt om status ändras tillbaka från `Klar`.
@@ -36,8 +39,9 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   - **Planerad** – inplanerad för licensförlängning (ligger kvar under bevakning).  
   - **Påbörjad** – licensförlängning pågår (ligger kvar under bevakning).  
   - **Klar (90526 + nytt ID)** – licensförlängning klar med omregistrering till artikel `90526` (`Licensförlängning Evondos`), nytt individnummer `<ÅÅ><Serienr>` och tomt serienummer.  
-  - **Klar (behåll ID)** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`.  
-  Båda Klar-statusarna flyttas till vyn *Klar*, kommer med i *Exportera klara* och kan ändras tillbaka till *Planerad* eller *Påbörjad* när som helst.
+  - **Klar (behåll ID)** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`. Sätts automatiskt på rader som redan har artikel `90526` i Crystal-filen.  
+  - **Raderad** – maskin som manuellt tagits bort ur bevakningen. Döljs omedelbart från alla aktiva vyer, räknare och Excel-exporter (och stannar borta vid framtida Crystal-importer), men kan visas och återställas via filtret *Licensstatus: Raderad*.  
+  Båda Klar-statusarna flyttas till vyn *Klar*, kommer med i *Exportera klara* och kan ändras tillbaka när som helst.
 
 - **Individstatus**  
   Maskinens driftstatus i Crystal-rapporten (t.ex. `Uthyrd`, `Individen finns på lager`, `Skrotad`).
@@ -52,7 +56,17 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   De överflödiga titelrader (rad 1–6), tomrader och upprepade sidbrytningsrubriker som Crystal Reports lägger in ungefär var 30:e rad i Excel-exporten. Rensas bort automatiskt vid import och export.
 
 - **Vykort (huvudvyer)**  
-  Den enda översta menyraden i *Evondos Licens* med 5 tydliga kort som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *Pågår / Planerad*, *Klar*, *Alla maskiner*). Att byta vykort rensar automatiskt krockande delfilter.
+  Den enda översta menyraden i *Evondos Licens* med 5 tydliga kort som både visar antal och väljer arbetsvy (*Passerat 3 år*, *Snart dags*, *På lager*, *Klar*, *Alla maskiner*). Kortet *På lager* visar alla aktiva (ej raderade) maskiner med individstatus `Individen finns på lager`. Att byta vykort rensar automatiskt krockande delfilter.
 
 - **Aktiva filter**  
   Synlig rad med avtagbara filterbrickor samt **Rensa alla filter**-knapp som visas så fort något filter (artikel, individstatus, licensstatus, skrotningskod/avvikelser, 3-årsmånad eller sökning) begränsar tabellen.
+
+---
+
+## Rekondplanering
+
+- **Planerat datum**  
+  Datum i Rekondplanering under vilket inkommande eller planerade artiklar grupperas per artikelnummer och summeras.
+
+- **Klarmarkerad rekondrad**  
+  En enskild artikelrad eller ett helt planerat datum som markerats som färdigrekondat. Klarmarkerade rader försvinner direkt ur den aktiva pivottabellen och dess KPI-summor, men sparas per datum och artikelnummer (så de stannar borta vid nya Excel-importer) och kan visas eller återställas via knappen *Klara*.

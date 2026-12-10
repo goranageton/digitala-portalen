@@ -669,6 +669,10 @@
             <button type="button" onclick="toggleAllRekondPivotDates(false)" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-xs font-bold transition" title="Minimera alla datum">
               <i class="fa-solid fa-angles-up"></i>
             </button>
+            <button type="button" id="rekond-pivot-done-toggle-btn" onclick="toggleShowRekondActivityDone()" class="px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-extrabold flex items-center gap-1.5 transition" title="Visa klarmarkerade rader för att kunna återställa">
+              <i class="fa-solid fa-circle-check"></i>
+              <span id="rekond-pivot-done-toggle-label">Klara (0)</span>
+            </button>
             <button type="button" onclick="clearRekondActivityData()" class="px-2.5 py-2 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-600 hover:text-white text-xs font-bold transition" title="Rensa pivottabell">
               <i class="fa-solid fa-trash-can"></i>
             </button>
@@ -713,7 +717,8 @@
               <tr>
                 <th class="py-3 px-4 border-r border-slate-200 dark:border-slate-800">Datum / Benämning</th>
                 <th class="py-3 px-3 w-32 sm:w-36 text-center border-r border-slate-200 dark:border-slate-800">Artnr</th>
-                <th class="py-3 px-4 w-28 sm:w-32 text-right">Antal</th>
+                <th class="py-3 px-4 w-24 sm:w-28 text-right border-r border-slate-200 dark:border-slate-800">Antal</th>
+                <th class="py-3 px-3 w-28 sm:w-32 text-center">Åtgärd</th>
               </tr>
             </thead>
             <tbody id="rekond-pivot-tbody" class="divide-y divide-slate-200/70 dark:divide-slate-800 text-xs sm:text-sm"></tbody>
@@ -2950,6 +2955,7 @@
         copiedSerials: [],
         copiedSpareArtnrs: [],
         rekondActivities: [],
+        rekondActivityDone: {},
         rekondCount: [],
         garanti: {
           cases: [],
@@ -3153,7 +3159,7 @@
       notes: { title: 'Anteckningar & Larm', subtitle: 'Kom-ihåg-listor och tidsstyrda påminnelser.' },
       inventory: { title: 'Rekond & reservdelar', subtitle: 'Avprickning av enheter mot systemdata, Lager 81 och reservdelsåtgång.' },
       garanti: { title: 'Garantiärenden', subtitle: 'Spårning av garantiutbyten, RMA-listor och ersättningsenheter.' },
-      evondosLicens: { title: 'Evondos Licens (3-årsbevakning)', subtitle: '3-års licensplanering, skrotningskoder, 90526-omvandling och export.' },
+      evondosLicens: { title: 'Evondos Licens', subtitle: 'Licensplanering' },
       rekondCount: { title: 'Antal rekondade', subtitle: 'Pivottabell och sammanställning per artikelnummer.' },
       lagerkontroll: { title: 'Lagerkontroll', subtitle: 'Inventering i tre steg: importera saldo, välj urval och skanna hyllor.' },
       convert: { title: 'Konvertera fil', subtitle: 'Konvertera Excel, CSV, PDF och Word helt lokalt i webbläsaren.' },
@@ -3304,6 +3310,7 @@
               copiedSerials: Array.isArray(data.inventory.copiedSerials) ? data.inventory.copiedSerials : [],
               copiedSpareArtnrs: Array.isArray(data.inventory.copiedSpareArtnrs) ? data.inventory.copiedSpareArtnrs : [],
               rekondActivities: Array.isArray(data.inventory.rekondActivities) ? data.inventory.rekondActivities : [],
+              rekondActivityDone: (data.inventory.rekondActivityDone && typeof data.inventory.rekondActivityDone === 'object' && !Array.isArray(data.inventory.rekondActivityDone)) ? data.inventory.rekondActivityDone : {},
               rekondCount: Array.isArray(data.inventory.rekondCount) ? data.inventory.rekondCount : [],
               garanti: (data.inventory.garanti && typeof data.inventory.garanti === 'object') ? {
                 cases: Array.isArray(data.inventory.garanti.cases) ? data.inventory.garanti.cases : [],
@@ -3493,6 +3500,7 @@
               copiedSerials: Array.isArray(p.copiedSerials) ? p.copiedSerials : [],
               copiedSpareArtnrs: Array.isArray(p.copiedSpareArtnrs) ? p.copiedSpareArtnrs : [],
               rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
+              rekondActivityDone: (p.rekondActivityDone && typeof p.rekondActivityDone === 'object' && !Array.isArray(p.rekondActivityDone)) ? p.rekondActivityDone : {},
               rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
               garanti: (p.garanti && typeof p.garanti === 'object') ? {
                 cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
@@ -3576,6 +3584,7 @@
             copiedSerials: Array.isArray(p.copiedSerials) ? p.copiedSerials : [],
             copiedSpareArtnrs: Array.isArray(p.copiedSpareArtnrs) ? p.copiedSpareArtnrs : [],
             rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
+            rekondActivityDone: (p.rekondActivityDone && typeof p.rekondActivityDone === 'object' && !Array.isArray(p.rekondActivityDone)) ? p.rekondActivityDone : {},
             rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
             garanti: (p.garanti && typeof p.garanti === 'object') ? {
               cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
@@ -3922,6 +3931,9 @@
       if (!Array.isArray(state.inventory.copiedSerials)) state.inventory.copiedSerials = [];
       if (!Array.isArray(state.inventory.copiedSpareArtnrs)) state.inventory.copiedSpareArtnrs = [];
       if (!Array.isArray(state.inventory.rekondActivities)) state.inventory.rekondActivities = [];
+      if (!state.inventory.rekondActivityDone || typeof state.inventory.rekondActivityDone !== 'object' || Array.isArray(state.inventory.rekondActivityDone)) {
+        state.inventory.rekondActivityDone = {};
+      }
       if (!Array.isArray(state.inventory.rekondCount)) {
         state.inventory.rekondCount = [];
       }
@@ -4215,14 +4227,70 @@
       renderRekondActivityPivot();
     }
 
+    let showRekondActivityDone = false;
+
+    function getRekondActivityDoneKey(dateKey, groupKey) {
+      return `${dateKey}|||${groupKey}`;
+    }
+
+    function toggleShowRekondActivityDone() {
+      showRekondActivityDone = !showRekondActivityDone;
+      renderRekondActivityPivot();
+    }
+
+    async function toggleRekondActivityItemDone(dateKey, groupKey, markDone) {
+      ensureInventoryStruct();
+      const doneKey = getRekondActivityDoneKey(dateKey, groupKey);
+      if (markDone) {
+        state.inventory.rekondActivityDone[doneKey] = new Date().toISOString().slice(0, 10);
+      } else {
+        delete state.inventory.rekondActivityDone[doneKey];
+      }
+      await syncInventoryToSupabase();
+      renderRekondActivityPivot();
+      showToast(markDone ? 'Klarmarkerad och borttagen från aktiv planering.' : 'Återställd till aktiv rekondplanering.');
+    }
+
+    async function toggleRekondActivityDateDone(dateKey, markDone) {
+      ensureInventoryStruct();
+      const rawList = state.inventory.rekondActivities || [];
+      const todayIso = new Date().toISOString().slice(0, 10);
+      let affected = 0;
+
+      rawList.forEach(item => {
+        const d = item.date || 'Ej angivet datum';
+        if (d !== dateKey) return;
+        const r = cleanCellText(item.rubrik || '') || 'Okänd rubrik';
+        const rawArt = cleanCellText(item.artnr || item.artikel || '');
+        const art = rawArt && rawArt !== '-' && rawArt !== 'Okänd' ? rawArt : '-';
+        const groupKey = art !== '-' ? `ART::${art}` : `RUBRIK::${r}`;
+        const doneKey = getRekondActivityDoneKey(d, groupKey);
+        if (markDone) {
+          if (!state.inventory.rekondActivityDone[doneKey]) affected++;
+          state.inventory.rekondActivityDone[doneKey] = todayIso;
+        } else {
+          if (state.inventory.rekondActivityDone[doneKey]) affected++;
+          delete state.inventory.rekondActivityDone[doneKey];
+        }
+      });
+
+      await syncInventoryToSupabase();
+      renderRekondActivityPivot();
+      showToast(markDone
+        ? `Hela datumet ${dateKey} klarmarkerat (${affected} artikelrader borta).`
+        : `Återställde datumet ${dateKey} till aktiv planering.`);
+    }
+
     function clearRekondActivityData() {
-      openConfirmModal('Rensa Rekondaktivitet', 'Vill du rensa all inklistrad data i pivottabellen för Rekondaktivitet?', async () => {
+      openConfirmModal('Rensa Rekondaktivitet', 'Vill du rensa all inklistrad data och alla klarmarkeringar i pivottabellen för Rekondplanering?', async () => {
         ensureInventoryStruct();
         state.inventory.rekondActivities = [];
+        state.inventory.rekondActivityDone = {};
         collapsedPivotDates = {};
+        showRekondActivityDone = false;
         await syncInventoryToSupabase();
         renderRekondActivityPivot();
-        showToast('Rekondaktivitet har rensats.');
+        showToast('Rekondplanering har rensats.');
       });
     }
 
@@ -4343,6 +4411,7 @@
       if (!tbody || !tfoot) return;
 
       const rawList = state.inventory.rekondActivities || [];
+      const doneMap = state.inventory.rekondActivityDone || {};
       const q = (document.getElementById('pivot-search-input')?.value || '').toLowerCase().trim();
 
       const filteredList = rawList.filter(item => {
@@ -4352,6 +4421,30 @@
         const a = cleanCellText(item.artnr || item.artikel || '').toLowerCase();
         return d.includes(q) || r.includes(q) || a.includes(q);
       });
+
+      // Räkna totalt antal klarmarkerade rader (oberoende av sökfilter) för Klara-knappen
+      const allGroupedKeys = new Set();
+      rawList.forEach(item => {
+        const d = item.date || 'Ej angivet datum';
+        const r = cleanCellText(item.rubrik || '') || 'Okänd rubrik';
+        const rawArt = cleanCellText(item.artnr || item.artikel || '');
+        const art = rawArt && rawArt !== '-' && rawArt !== 'Okänd' ? rawArt : '-';
+        const groupKey = art !== '-' ? `ART::${art}` : `RUBRIK::${r}`;
+        allGroupedKeys.add(getRekondActivityDoneKey(d, groupKey));
+      });
+      let totalDoneRows = 0;
+      allGroupedKeys.forEach(k => { if (doneMap[k]) totalDoneRows++; });
+
+      const doneBtn = document.getElementById('rekond-pivot-done-toggle-btn');
+      const doneLbl = document.getElementById('rekond-pivot-done-toggle-label');
+      if (doneLbl) {
+        doneLbl.textContent = showRekondActivityDone ? `Tillbaka till aktiva` : `Klara (${totalDoneRows})`;
+      }
+      if (doneBtn) {
+        doneBtn.className = showRekondActivityDone
+          ? 'px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow transition'
+          : 'px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/20 text-xs font-extrabold flex items-center gap-1.5 transition';
+      }
 
       // VIKTIGT: Gruppera per Planerat datum -> Artnr (unikt ID).
       // Artnr och benämning från Excel får aldrig ändras eller gissas; samma benämning kan ha olika artnr.
@@ -4366,12 +4459,15 @@
         const art = rawArt && rawArt !== '-' && rawArt !== 'Okänd' ? rawArt : '-';
         const c = Number(item.count) || 1;
         const groupKey = art !== '-' ? `ART::${art}` : `RUBRIK::${r}`;
+        const isDone = Boolean(doneMap[getRekondActivityDoneKey(d, groupKey)]);
+
+        if (showRekondActivityDone ? !isDone : isDone) return;
 
         if (!grouped[d]) grouped[d] = { total: 0, items: {} };
         grouped[d].total += c;
 
         if (!grouped[d].items[groupKey]) {
-          grouped[d].items[groupKey] = { rubrik: r, artnr: art, count: 0 };
+          grouped[d].items[groupKey] = { groupKey, rubrik: r, artnr: art, count: 0 };
         }
         grouped[d].items[groupKey].count += c;
 
@@ -4386,10 +4482,15 @@
       document.getElementById('pivot-unique-rubriker').textContent = uniqueArticlesSet.size;
 
       if (!sortedDates.length) {
+        const emptyMsg = showRekondActivityDone
+          ? 'Inga klarmarkerade rader ännu. Klicka på <strong>Tillbaka till aktiva</strong> ovan.'
+          : (totalDoneRows > 0 && rawList.length > 0 && !q
+            ? `Alla planerade rader är klarmarkerade! (${totalDoneRows} st i <strong>Klara</strong>)`
+            : 'Ingen data i planerade datum ännu. Klicka på <strong>"Klistra in Excel"</strong> eller <strong>"Importera Excel"</strong> ovan (eller ladda exempeldata).');
         tbody.innerHTML = `
           <tr>
-            <td colspan="3" class="py-12 px-4 text-center text-slate-400 font-semibold">
-              Ingen data i planerade datum ännu. Klicka på <strong>"Klistra in Excel"</strong> eller <strong>"Importera Excel"</strong> ovan (eller ladda exempeldata).
+            <td colspan="4" class="py-12 px-4 text-center text-slate-400 font-semibold">
+              ${emptyMsg}
             </td>
           </tr>
         `;
@@ -4401,7 +4502,7 @@
       sortedDates.forEach(dateKey => {
         const group = grouped[dateKey];
         const isCollapsed = Boolean(collapsedPivotDates[dateKey]);
-        const safeDate = dateKey.replace(/'/g, "\\'");
+        const safeDate = dateKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const itemCount = Object.keys(group.items).length;
 
         // 1. Datum-rad (huvudrad): Tydlig kontrast och avgränsning med fasta kolumner
@@ -4419,8 +4520,25 @@
             <td class="py-2.5 px-3 text-center border-r border-slate-300/70 dark:border-slate-700/70">
               <span class="text-slate-400 font-mono text-xs">–</span>
             </td>
-            <td class="py-2.5 px-4 text-right font-mono text-sm font-black text-sky-700 dark:text-sky-300">
+            <td class="py-2.5 px-4 text-right font-mono text-sm font-black text-sky-700 dark:text-sky-300 border-r border-slate-300/70 dark:border-slate-700/70">
               ${group.total}
+            </td>
+            <td class="py-2 px-3 text-center">
+              ${showRekondActivityDone ? `
+                <button type="button" onclick="event.stopPropagation(); toggleRekondActivityDateDone('${safeDate}', false)"
+                  class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-500/35 text-[11px] font-bold transition inline-flex items-center gap-1"
+                  title="Återställ alla artiklar för ${dateKey}">
+                  <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                  <span>Återställ</span>
+                </button>
+              ` : `
+                <button type="button" onclick="event.stopPropagation(); toggleRekondActivityDateDone('${safeDate}', true)"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-600 hover:text-white text-emerald-600 dark:text-emerald-300 border border-emerald-500/35 text-[11px] font-bold transition inline-flex items-center gap-1"
+                  title="Klarmarkera hela datumet ${dateKey} så det försvinner">
+                  <i class="fa-solid fa-check text-[10px]"></i>
+                  <span>Klar datum</span>
+                </button>
+              `}
             </td>
           </tr>
         `;
@@ -4433,6 +4551,7 @@
           });
           itemEntries.forEach(subItem => {
             const safeRubrik = subItem.rubrik.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            const safeGroupKey = subItem.groupKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
             const artnrDisplay = subItem.artnr && subItem.artnr !== '-' ? subItem.artnr : '-';
             html += `
               <tr class="bg-white/95 dark:bg-slate-900/70 hover:bg-slate-50 dark:hover:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800/60 transition group">
@@ -4449,8 +4568,25 @@
                     </span>
                   ` : `<span class="text-slate-400 font-mono text-xs">–</span>`}
                 </td>
-                <td class="py-2 px-4 text-right font-mono font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm">
+                <td class="py-2 px-4 text-right font-mono font-bold text-slate-800 dark:text-slate-100 text-xs sm:text-sm border-r border-slate-200/60 dark:border-slate-800/80">
                   ${subItem.count}
+                </td>
+                <td class="py-1.5 px-3 text-center">
+                  ${showRekondActivityDone ? `
+                    <button type="button" onclick="toggleRekondActivityItemDone('${safeDate}', '${safeGroupKey}', false)"
+                      class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-500/35 text-[11px] font-bold transition inline-flex items-center gap-1"
+                      title="Återställ till aktiv planering">
+                      <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                      <span>Återställ</span>
+                    </button>
+                  ` : `
+                    <button type="button" onclick="toggleRekondActivityItemDone('${safeDate}', '${safeGroupKey}', true)"
+                      class="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-600 hover:text-white text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[11px] font-bold transition inline-flex items-center gap-1"
+                      title="Klarmarkera som rekondad så raden försvinner">
+                      <i class="fa-solid fa-check text-[10px]"></i>
+                      <span>Klar</span>
+                    </button>
+                  `}
                 </td>
               </tr>
             `;
@@ -4461,9 +4597,10 @@
       tbody.innerHTML = html;
       tfoot.innerHTML = `
         <tr class="bg-sky-200/90 dark:bg-sky-950/95 text-slate-900 dark:text-white font-black text-xs sm:text-sm border-t-2 border-sky-400 dark:border-sky-600">
-          <td class="py-3 px-4 border-r border-sky-300/60 dark:border-sky-800/80">Totalsumma</td>
+          <td class="py-3 px-4 border-r border-sky-300/60 dark:border-sky-800/80">${showRekondActivityDone ? 'Totalsumma (Klara)' : 'Totalsumma'}</td>
           <td class="py-3 px-3 text-center border-r border-sky-300/60 dark:border-sky-800/80"></td>
-          <td class="py-3 px-4 text-right font-mono text-base text-sky-900 dark:text-sky-300">${grandTotal}</td>
+          <td class="py-3 px-4 text-right font-mono text-base text-sky-900 dark:text-sky-300 border-r border-sky-300/60 dark:border-sky-800/80">${grandTotal}</td>
+          <td class="py-3 px-3 text-center"></td>
         </tr>
       `;
     }
