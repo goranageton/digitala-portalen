@@ -218,18 +218,16 @@
     <aside id="portal-sidebar" aria-label="Huvudnavigation">
       <!-- Övre del: Logotyp/Bild + Grupperade vyer + Mina genvägar -->
       <div class="flex flex-col min-h-0 flex-1 overflow-hidden">
-        <!-- Brand & Profilbild -->
+        <!-- Brand & Profilbild (+75%: 80x80px, bibehållen textstorlek) -->
         <div class="st-brand-block">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="st-avatar-frame">
-              <img src="profile.jpg" alt="Goran Ageton" class="w-full h-full object-cover object-center" />
-            </div>
-            <div class="min-w-0">
-              <div class="st-brand-title truncate">Digitala Hjälpmedel</div>
-              <div class="st-brand-sub truncate">Goran Ageton</div>
-            </div>
+          <div class="st-avatar-frame">
+            <img src="profile.jpg" alt="Goran Ageton" class="w-full h-full object-cover object-center" />
           </div>
-          <button type="button" onclick="togglePortalSidebar()" class="st-util-btn st-util-icon-btn shrink-0" title="Fäll ihop sidomeny">
+          <div class="min-w-0 pr-5">
+            <div class="st-brand-title">Digitala Hjälpmedel</div>
+            <div class="st-brand-sub truncate">Goran Ageton</div>
+          </div>
+          <button type="button" onclick="togglePortalSidebar()" class="st-util-btn st-util-icon-btn st-collapse-corner" title="Fäll ihop sidomeny">
             <i class="fa-solid fa-angles-left text-xs"></i>
           </button>
         </div>
@@ -405,69 +403,90 @@
     </section>
 
     <!-- ==================== VY 2: LATHUNDAR & GUIDER ==================== -->
-    <section id="view-guides" class="hidden space-y-6">
-      <div class="bg-white dark:bg-slate-800/90 p-5 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <!-- Kategori-dropdown (vertikal lista) som i exemplet -->
-          <div class="w-full md:w-72">
-            <div class="flex items-center justify-between mb-1.5">
-              <label for="guide-category-filter" class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400">Kategori</label>
-              <button type="button" onclick="openCategoryModal()" class="text-[11px] font-bold text-brand-500 hover:text-brand-400 flex items-center gap-1 transition" title="Lägg till eller ta bort kategorier">
-                <i class="fa-solid fa-tags"></i>
-                <span>Hantera kategorier</span>
-              </button>
-            </div>
-            <select id="guide-category-filter" onchange="setGuideCategory(this.value)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500 cursor-pointer">
-              <!-- Fylls med Alla kategorier och alla kategorier från state -->
-            </select>
-          </div>
-
-          <!-- Sökfält -->
-          <div class="relative flex-1">
-            <label for="guide-search" class="block text-xs font-bold uppercase text-slate-500 dark:text-slate-400 mb-1.5">Sök lathund</label>
-            <div class="relative">
-              <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
-              <input id="guide-search" type="text" oninput="renderGuides()" placeholder="Sök i lathundar, steg-för-steg instruktioner eller dokumentnamn..." class="w-full pl-11 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            </div>
-          </div>
-
-          <!-- Skapa ny lathund-knapp -->
-          <div class="self-stretch md:self-end">
-            <button type="button" onclick="openGuideModal()" class="w-full md:w-auto px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm shadow-lg shadow-brand-600/25 flex items-center justify-center gap-2 transition shrink-0 h-[42px]">
-              <i class="fa-solid fa-plus"></i>
-              <span>Skapa ny lathund</span>
-            </button>
-          </div>
+    <section id="view-guides" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center gap-2.5 bg-white dark:bg-slate-800/90 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+        <!-- Sökfält -->
+        <div class="relative flex-1 min-w-[220px]">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input id="guide-search" type="text" oninput="renderGuides()" placeholder="Sök i lathundar, steg-för-steg instruktioner eller dokumentnamn..." class="w-full pl-9 pr-4 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
         </div>
+
+        <!-- Kategori-dropdown + Hantera kategorier -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <select id="guide-category-filter" onchange="setGuideCategory(this.value)" aria-label="Filtrera på kategori" class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+            <!-- Fylls med Alla kategorier och alla kategorier från state -->
+          </select>
+          <button type="button" onclick="openCategoryModal()" class="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition shrink-0" title="Lägg till eller ta bort kategorier">
+            <i class="fa-solid fa-tags text-xs opacity-80"></i>
+            <span>Kategorier</span>
+          </button>
+        </div>
+
+        <!-- Tabell / Kort-växel (samma som Länkar) -->
+        <div class="st-segmented shrink-0" role="group" aria-label="Visningsläge för lathundar">
+          <button type="button" id="guides-mode-table" onclick="setGuidesViewMode('table')" class="is-active" title="Visa lathundar som tabell">
+            <i class="fa-solid fa-table-list text-xs"></i>
+            <span>Tabell</span>
+          </button>
+          <button type="button" id="guides-mode-cards" onclick="setGuidesViewMode('cards')" title="Visa lathundar som kort">
+            <i class="fa-solid fa-grip text-xs"></i>
+            <span>Kort</span>
+          </button>
+        </div>
+
+        <!-- Skapa ny lathund-knapp -->
+        <button type="button" onclick="openGuideModal()" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shrink-0">
+          <i class="fa-solid fa-plus text-xs"></i>
+          <span>Skapa ny lathund</span>
+        </button>
       </div>
 
-      <!-- Kort-grid för lathundar -->
-      <div id="guides-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      <!-- Tabell- eller kortvy för lathundar -->
+      <div id="guides-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
     </section>
 
     <!-- ==================== VY 3: ANTECKNINGAR & LARM ==================== -->
-    <section id="view-notes" class="hidden space-y-6">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800/90 p-5 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-700/80">
-        <div>
-          <h2 class="text-lg font-extrabold flex items-center gap-2">
-            <i class="fa-solid fa-bell text-amber-500"></i>
-            <span>Anteckningar & Påminnelser (24h)</span>
-          </h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Skapa kom-ihåg-lappar med svenskt 24-timmars larm och valfri upprepning.</p>
+    <section id="view-notes" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center gap-2.5 bg-white dark:bg-slate-800/90 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+        <!-- Sökfält -->
+        <div class="relative flex-1 min-w-[200px]">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input id="note-search" type="text" oninput="renderNotes()" placeholder="Sök i anteckningar & larm..." class="w-full pl-9 pr-4 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="testAlarmSound()" class="px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-xs font-bold flex items-center gap-2 transition">
-            <i class="fa-solid fa-volume-high text-amber-500"></i>
-            <span>Testa ljud</span>
+
+        <!-- Statusfilter -->
+        <select id="note-status-filter" onchange="renderNotes()" aria-label="Filtrera anteckningar och larm" class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer shrink-0">
+          <option value="all">Alla</option>
+          <option value="active">Aktiva larm</option>
+          <option value="done">Avklarade larm</option>
+          <option value="no_alarm">Bara anteckningar</option>
+        </select>
+
+        <!-- Tabell / Kort-växel (samma som Länkar) -->
+        <div class="st-segmented shrink-0" role="group" aria-label="Visningsläge för anteckningar">
+          <button type="button" id="notes-mode-table" onclick="setNotesViewMode('table')" class="is-active" title="Visa anteckningar som tabell">
+            <i class="fa-solid fa-table-list text-xs"></i>
+            <span>Tabell</span>
           </button>
-          <button type="button" onclick="openNoteModal()" class="px-5 py-2.5 rounded-2xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-sm shadow-lg shadow-brand-600/25 flex items-center gap-2 transition">
-            <i class="fa-solid fa-plus"></i>
-            <span>Ny anteckning / larm</span>
+          <button type="button" id="notes-mode-cards" onclick="setNotesViewMode('cards')" title="Visa anteckningar som kort">
+            <i class="fa-solid fa-grip text-xs"></i>
+            <span>Kort</span>
           </button>
         </div>
+
+        <button type="button" onclick="testAlarmSound()" class="px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition shrink-0">
+          <i class="fa-solid fa-volume-high text-amber-500 text-xs"></i>
+          <span>Testa ljud</span>
+        </button>
+
+        <button type="button" onclick="openNoteModal()" class="px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition shrink-0">
+          <i class="fa-solid fa-plus text-xs"></i>
+          <span>Ny anteckning / larm</span>
+        </button>
       </div>
 
-      <div id="notes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      <!-- Tabell- eller kortvy för anteckningar & larm -->
+      <div id="notes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
     <!-- ==================== VY 4: REKOND ==================== -->
@@ -8572,25 +8591,113 @@
       a.click();
     }
 
+    function getGuidesViewMode() {
+      try {
+        const saved = localStorage.getItem('dh_guides_view_mode');
+        if (saved === 'cards' || saved === 'table') return saved;
+      } catch (e) {}
+      return 'table';
+    }
+
+    function setGuidesViewMode(mode) {
+      const clean = mode === 'cards' ? 'cards' : 'table';
+      try { localStorage.setItem('dh_guides_view_mode', clean); } catch (e) {}
+      renderGuides();
+    }
+
     function renderGuides() {
       const grid = document.getElementById('guides-grid');
+      if (!grid) return;
+      const mode = getGuidesViewMode();
+      const btnTable = document.getElementById('guides-mode-table');
+      const btnCards = document.getElementById('guides-mode-cards');
+      if (btnTable) btnTable.classList.toggle('is-active', mode === 'table');
+      if (btnCards) btnCards.classList.toggle('is-active', mode === 'cards');
+
       const q = (document.getElementById('guide-search')?.value || '').toLowerCase().trim();
 
       const filtered = state.guides.filter(g => {
         const matchCat = activeGuideCategory === 'Alla' || g.category === activeGuideCategory;
-        const matchQ = !q || g.title.toLowerCase().includes(q) || (g.steps || '').toLowerCase().includes(q);
+        const docNames = [...(g.pdfs || []), ...(g.words || []), ...(g.excels || [])].map(d => d.name || '').join(' ').toLowerCase();
+        const matchQ = !q || g.title.toLowerCase().includes(q) || (g.steps || '').toLowerCase().includes(q) || (g.category || '').toLowerCase().includes(q) || docNames.includes(q);
         return matchCat && matchQ;
       });
 
       if (!filtered.length) {
+        grid.className = 'block';
         grid.innerHTML = `
-          <div class="col-span-full bg-white dark:bg-slate-800/60 rounded-3xl p-10 text-center border border-dashed border-slate-300 dark:border-slate-700">
-            <p class="font-bold text-slate-500">Inga lathundar eller guider hittades.</p>
+          <div class="bg-white dark:bg-slate-800/60 rounded-lg p-10 text-center border border-dashed border-slate-300 dark:border-slate-700">
+            <p class="font-semibold text-slate-500">Inga lathundar eller guider hittades.</p>
           </div>
         `;
         return;
       }
 
+      if (mode === 'table') {
+        grid.className = 'block';
+        grid.innerHTML = `
+          <div class="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr>
+                  <th class="px-4 py-2.5">Titel</th>
+                  <th class="px-4 py-2.5">Kategori</th>
+                  <th class="px-4 py-2.5">Förhandsvisning / Filer</th>
+                  <th class="px-4 py-2.5 text-right">Åtgärder</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                ${filtered.map(guide => {
+                  const imgs = (guide.images || []).map(resolveImageSrc).filter(Boolean);
+                  const pdfs = guide.pdfs || [];
+                  const words = guide.words || [];
+                  const excels = guide.excels || [];
+                  const previewLine = String(guide.steps || '').replace(/\s+/g, ' ').trim();
+
+                  return `
+                    <tr onclick="openGuideReader('${guide.id}')" class="group cursor-pointer transition">
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        <span class="font-semibold text-sm text-slate-900 dark:text-slate-100 group-hover:underline">${escapeHtml(guide.title)}</span>
+                      </td>
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold" style="background: var(--st-accent-soft); color: var(--st-accent-ink); border: 1px solid var(--st-accent-border);">${escapeHtml(guide.category || 'Övrigt')}</span>
+                      </td>
+                      <td class="px-4 py-2.5 max-w-lg">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <span class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(previewLine || '–')}</span>
+                          <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                            ${imgs.length ? `<button type="button" onclick="openLightbox('${guide.id}', 0)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:text-white transition" title="Visa bilder"><i class="fa-regular fa-image mr-1"></i>${imgs.length}</button>` : ''}
+                            ${pdfs.length ? `<button type="button" onclick="previewSavedDoc('${guide.id}', 'pdf', 0)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/10 border border-rose-500/25 text-rose-400 hover:bg-rose-500/20 transition" title="Förhandsgranska PDF"><i class="fa-solid fa-file-pdf mr-1"></i>PDF (${pdfs.length})</button>` : ''}
+                            ${words.length ? `<button type="button" onclick="previewSavedDoc('${guide.id}', 'word', 0)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 border border-blue-500/25 text-blue-400 hover:bg-blue-500/20 transition" title="Förhandsgranska Word"><i class="fa-solid fa-file-word mr-1"></i>Word (${words.length})</button>` : ''}
+                            ${excels.length ? `<button type="button" onclick="previewSavedDoc('${guide.id}', 'excel', 0)" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20 transition" title="Förhandsgranska Excel"><i class="fa-solid fa-file-excel mr-1"></i>Excel (${excels.length})</button>` : ''}
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-4 py-2.5 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" onclick="openGuideModal('${guide.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-100 transition" title="Redigera">
+                            <i class="fa-solid fa-pen text-[11px]"></i>
+                          </button>
+                          <button type="button" onclick="deleteGuide('${guide.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-rose-400 transition" title="Ta bort">
+                            <i class="fa-solid fa-trash text-[11px]"></i>
+                          </button>
+                          <button type="button" onclick="openGuideReader('${guide.id}')" class="inline-flex items-center gap-1.5 h-7 px-3 rounded border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-brand-600 hover:text-white transition" title="Öppna i stor läsvy">
+                            <span>Öppna</span>
+                            <i class="fa-solid fa-expand text-[10px]"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-3.5';
       grid.innerHTML = filtered.map(guide => {
         const imgs = (guide.images || []).map(resolveImageSrc).filter(Boolean);
         const pdfs = guide.pdfs || [];
@@ -8598,26 +8705,26 @@
         const excels = guide.excels || [];
 
         return `
-          <div onclick="openGuideReader('${guide.id}')" class="group cursor-pointer bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-700/80 hover:border-brand-500/50 hover:shadow-md transition-all duration-150 flex flex-col justify-between space-y-2.5">
+          <div onclick="openGuideReader('${guide.id}')" class="group cursor-pointer bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200/80 dark:border-slate-700/80 transition-colors duration-100 flex flex-col justify-between space-y-2.5">
             <div class="space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0 flex-1">
-                  <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-500/10 text-brand-600 dark:text-brand-400 mb-0.5">${guide.category || 'Övrigt'}</span>
-                  <h3 class="font-extrabold text-base truncate text-slate-900 dark:text-slate-100 group-hover:text-brand-500 transition-colors">${guide.title}</h3>
+                  <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold mb-1" style="background: var(--st-accent-soft); color: var(--st-accent-ink); border: 1px solid var(--st-accent-border);">${escapeHtml(guide.category || 'Övrigt')}</span>
+                  <h3 class="font-bold text-base truncate text-slate-900 dark:text-slate-100">${escapeHtml(guide.title)}</h3>
                 </div>
                 <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
-                  <button type="button" onclick="openGuideReader('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-brand-500 flex items-center justify-center transition" title="Öppna i stor läsvy"><i class="fa-solid fa-expand text-xs"></i></button>
-                  <button type="button" onclick="openGuideModal('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-brand-500 flex items-center justify-center transition" title="Redigera"><i class="fa-solid fa-pen text-xs"></i></button>
-                  <button type="button" onclick="deleteGuide('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-rose-500 flex items-center justify-center transition" title="Ta bort"><i class="fa-solid fa-trash text-xs"></i></button>
+                  <button type="button" onclick="openGuideReader('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center transition" title="Öppna i stor läsvy"><i class="fa-solid fa-expand text-xs"></i></button>
+                  <button type="button" onclick="openGuideModal('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center transition" title="Redigera"><i class="fa-solid fa-pen text-xs"></i></button>
+                  <button type="button" onclick="deleteGuide('${guide.id}'); event.stopPropagation();" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center transition" title="Ta bort"><i class="fa-solid fa-trash text-xs"></i></button>
                 </div>
               </div>
 
-              <p class="text-xs sm:text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line line-clamp-3">${guide.steps || ''}</p>
+              <p class="text-xs sm:text-[13px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line line-clamp-3">${escapeHtml(guide.steps || '')}</p>
 
               ${imgs.length ? `
                 <div class="flex items-center gap-2 overflow-x-auto pt-0.5 custom-scrollbar" onclick="event.stopPropagation()">
                   ${imgs.map((src, idx) => `
-                    <img src="${src}" loading="lazy" decoding="async" onclick="openLightbox('${guide.id}', ${idx}); event.stopPropagation();" class="cursor-pointer w-12 h-12 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0 hover:opacity-85 transition" />
+                    <img src="${src}" loading="lazy" decoding="async" onclick="openLightbox('${guide.id}', ${idx}); event.stopPropagation();" class="cursor-pointer w-12 h-12 rounded object-cover border border-slate-200 dark:border-slate-700 shrink-0 hover:opacity-85 transition" />
                   `).join('')}
                 </div>
               ` : ''}
@@ -8627,10 +8734,10 @@
                   <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bifogade filer</div>
                   <div class="space-y-1">
                     ${pdfs.map((pdf, idx) => `
-                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs">
+                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/20 text-xs">
                         <span onclick="previewSavedDoc('${guide.id}', 'pdf', ${idx}); event.stopPropagation();" class="cursor-pointer font-semibold text-rose-600 dark:text-rose-400 truncate flex items-center gap-1.5 flex-1 text-[11px]">
                           <i class="fa-solid fa-file-pdf shrink-0"></i>
-                          <span class="truncate">${pdf.name}</span>
+                          <span class="truncate">${escapeHtml(pdf.name)}</span>
                         </span>
                         <div class="flex items-center gap-1 shrink-0">
                           <button type="button" onclick="previewSavedDoc('${guide.id}', 'pdf', ${idx}); event.stopPropagation();" class="px-2 py-0.5 rounded bg-rose-600 text-white font-bold text-[10px] hover:bg-rose-500">Preview</button>
@@ -8641,10 +8748,10 @@
                       </div>
                     `).join('')}
                     ${words.map((doc, idx) => `
-                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-xs">
+                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-blue-500/10 border border-blue-500/20 text-xs">
                         <span onclick="previewSavedDoc('${guide.id}', 'word', ${idx}); event.stopPropagation();" class="cursor-pointer font-semibold text-blue-600 dark:text-blue-400 truncate flex items-center gap-1.5 flex-1 text-[11px]">
                           <i class="fa-solid fa-file-word shrink-0"></i>
-                          <span class="truncate">${doc.name}</span>
+                          <span class="truncate">${escapeHtml(doc.name)}</span>
                         </span>
                         <div class="flex items-center gap-1 shrink-0">
                           <button type="button" onclick="previewSavedDoc('${guide.id}', 'word', ${idx}); event.stopPropagation();" class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] hover:bg-blue-500">Preview</button>
@@ -8655,10 +8762,10 @@
                       </div>
                     `).join('')}
                     ${excels.map((xl, idx) => `
-                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs">
+                      <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-xs">
                         <span onclick="previewSavedDoc('${guide.id}', 'excel', ${idx}); event.stopPropagation();" class="cursor-pointer font-semibold text-emerald-600 dark:text-emerald-400 truncate flex items-center gap-1.5 flex-1 text-[11px]">
                           <i class="fa-solid fa-file-excel shrink-0"></i>
-                          <span class="truncate">${xl.name}</span>
+                          <span class="truncate">${escapeHtml(xl.name)}</span>
                         </span>
                         <div class="flex items-center gap-1 shrink-0">
                           <button type="button" onclick="previewSavedDoc('${guide.id}', 'excel', ${idx}); event.stopPropagation();" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-500">Preview</button>
@@ -8938,49 +9045,165 @@
       rose: 'border-l-4 border-l-rose-500'
     };
 
+    const noteDotColors = {
+      indigo: '#6366f1',
+      amber: '#f59e0b',
+      emerald: '#10b981',
+      rose: '#f43f5e'
+    };
+
+    function getNotesViewMode() {
+      try {
+        const saved = localStorage.getItem('dh_notes_view_mode');
+        if (saved === 'cards' || saved === 'table') return saved;
+      } catch (e) {}
+      return 'table';
+    }
+
+    function setNotesViewMode(mode) {
+      const clean = mode === 'cards' ? 'cards' : 'table';
+      try { localStorage.setItem('dh_notes_view_mode', clean); } catch (e) {}
+      renderNotes();
+    }
+
     function renderNotes() {
       const grid = document.getElementById('notes-grid');
+      if (!grid) return;
+
       const activeAlarms = state.notes.filter(n => n.alarmTime && !n.alarmTriggered).length;
       const badge = document.getElementById('active-alarms-badge');
-      if (activeAlarms > 0) {
-        badge.textContent = activeAlarms;
-        badge.classList.remove('hidden');
-      } else {
-        badge.classList.add('hidden');
+      if (badge) {
+        if (activeAlarms > 0) {
+          badge.textContent = activeAlarms;
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
       }
 
-      if (!state.notes.length) {
-        grid.innerHTML = `<div class="col-span-full bg-white dark:bg-slate-800/60 rounded-2xl p-10 text-center border border-dashed border-slate-300 dark:border-slate-700"><p class="font-semibold">Inga anteckningar eller larm ännu</p></div>`;
+      const mode = getNotesViewMode();
+      const btnTable = document.getElementById('notes-mode-table');
+      const btnCards = document.getElementById('notes-mode-cards');
+      if (btnTable) btnTable.classList.toggle('is-active', mode === 'table');
+      if (btnCards) btnCards.classList.toggle('is-active', mode === 'cards');
+
+      const q = (document.getElementById('note-search')?.value || '').toLowerCase().trim();
+      const statusFilter = document.getElementById('note-status-filter')?.value || 'all';
+
+      const filtered = state.notes.filter(n => {
+        if (statusFilter === 'active' && !(n.alarmTime && !n.alarmTriggered)) return false;
+        if (statusFilter === 'done' && !(n.alarmTime && n.alarmTriggered)) return false;
+        if (statusFilter === 'no_alarm' && n.alarmTime) return false;
+        if (q) {
+          const hay = `${n.title || ''} ${n.text || ''} ${n.alarmTime || ''} ${REPEAT_LABELS[n.repeat || 'none'] || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        grid.className = 'block';
+        grid.innerHTML = `<div class="bg-white dark:bg-slate-800/60 rounded-lg p-10 text-center border border-dashed border-slate-300 dark:border-slate-700"><p class="font-semibold text-slate-500">${state.notes.length ? 'Inga anteckningar eller larm matchar filtret.' : 'Inga anteckningar eller larm ännu.'}</p></div>`;
         return;
       }
 
-      grid.innerHTML = state.notes.map(note => {
+      if (mode === 'table') {
+        grid.className = 'block';
+        grid.innerHTML = `
+          <div class="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr>
+                  <th class="px-4 py-2.5">Titel</th>
+                  <th class="px-4 py-2.5">Anteckning</th>
+                  <th class="px-4 py-2.5">Larm / Tid</th>
+                  <th class="px-4 py-2.5">Upprepning</th>
+                  <th class="px-4 py-2.5">Status</th>
+                  <th class="px-4 py-2.5 text-right">Åtgärder</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                ${filtered.map(note => {
+                  const repeatMode = note.repeat || 'none';
+                  const isRecurring = repeatMode !== 'none';
+                  const dotCol = noteDotColors[note.color] || noteDotColors.indigo;
+                  const cleanText = String(note.text || '').replace(/\s+/g, ' ').trim();
+
+                  return `
+                    <tr class="group transition">
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        <div class="flex items-center gap-2.5">
+                          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: ${dotCol};"></span>
+                          <span class="font-semibold text-sm text-slate-900 dark:text-slate-100">${escapeHtml(note.title)}</span>
+                        </div>
+                      </td>
+                      <td class="px-4 py-2.5 max-w-md">
+                        <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(cleanText || '–')}</div>
+                      </td>
+                      <td class="px-4 py-2.5 whitespace-nowrap font-mono text-xs ${note.alarmTime ? (note.alarmTriggered ? 'text-slate-400 line-through' : 'text-amber-500 font-semibold') : 'text-slate-400'}">
+                        ${note.alarmTime ? `<i class="fa-solid fa-bell mr-1.5 text-[11px]"></i>${escapeHtml(formatSwedishDateTime24(note.alarmTime))}` : '–'}
+                      </td>
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        ${note.alarmTime ? (isRecurring
+                          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30"><i class="fa-solid fa-rotate text-[10px]"></i><span>${escapeHtml(REPEAT_LABELS[repeatMode])}</span></span>`
+                          : '<span class="text-xs text-slate-400">Engångs</span>'
+                        ) : '<span class="text-xs text-slate-400">–</span>'}
+                      </td>
+                      <td class="px-4 py-2.5 whitespace-nowrap">
+                        ${note.alarmTime
+                          ? (note.alarmTriggered
+                              ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold text-slate-400 border border-slate-300 dark:border-slate-700">Avklarat</span>'
+                              : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold" style="background: var(--st-accent-soft); color: var(--st-accent-ink); border: 1px solid var(--st-accent-border);">Aktivt</span>')
+                          : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-700">Anteckning</span>'}
+                      </td>
+                      <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" onclick="openNoteModal('${note.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-slate-100 transition" title="Redigera">
+                            <i class="fa-solid fa-pen text-[11px]"></i>
+                          </button>
+                          <button type="button" onclick="deleteNote('${note.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-rose-400 transition" title="Ta bort">
+                            <i class="fa-solid fa-trash text-[11px]"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+        return;
+      }
+
+      grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
+      grid.innerHTML = filtered.map(note => {
         const repeatMode = note.repeat || 'none';
         const isRecurring = repeatMode !== 'none';
 
         return `
-          <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-700/80 ${colorStyles[note.color] || colorStyles.indigo} flex flex-col justify-between">
+          <div class="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-200 dark:border-slate-700/80 ${colorStyles[note.color] || colorStyles.indigo} flex flex-col justify-between">
             <div>
               <div class="flex items-start justify-between gap-2 mb-2">
-                <h3 class="font-bold text-base">${note.title}</h3>
-                <div class="flex items-center gap-1">
-                  <button type="button" onclick="openNoteModal('${note.id}')" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-brand-500"><i class="fa-solid fa-pen text-xs"></i></button>
-                  <button type="button" onclick="deleteNote('${note.id}')" class="w-7 h-7 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-400 hover:text-rose-500"><i class="fa-solid fa-trash text-xs"></i></button>
+                <h3 class="font-bold text-base">${escapeHtml(note.title)}</h3>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openNoteModal('${note.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-100 flex items-center justify-center transition"><i class="fa-solid fa-pen text-xs"></i></button>
+                  <button type="button" onclick="deleteNote('${note.id}')" class="w-7 h-7 rounded border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-400 flex items-center justify-center transition"><i class="fa-solid fa-trash text-xs"></i></button>
                 </div>
               </div>
-              <p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line mb-4">${note.text}</p>
+              <p class="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line mb-3">${escapeHtml(note.text)}</p>
             </div>
             ${note.alarmTime ? `
-              <div class="pt-3 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-xs ${note.alarmTriggered ? 'text-slate-400 line-through' : 'text-amber-500 font-semibold'}">
-                <span class="flex items-center gap-1.5">
+              <div class="pt-2.5 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2 text-xs ${note.alarmTriggered ? 'text-slate-400 line-through' : 'text-amber-500 font-semibold'}">
+                <span class="flex items-center gap-1.5 font-mono">
                   <i class="fa-solid fa-bell"></i>
-                  <span>${formatSwedishDateTime24(note.alarmTime)}</span>
+                  <span>${escapeHtml(formatSwedishDateTime24(note.alarmTime))}</span>
                 </span>
                 <div class="flex items-center gap-1.5">
                   ${isRecurring ? `
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 flex items-center gap-1">
                       <i class="fa-solid fa-rotate"></i>
-                      <span>${REPEAT_LABELS[repeatMode]}</span>
+                      <span>${escapeHtml(REPEAT_LABELS[repeatMode])}</span>
                     </span>
                   ` : ''}
                   <span>${note.alarmTriggered ? 'Avklarat' : 'Aktivt'}</span>

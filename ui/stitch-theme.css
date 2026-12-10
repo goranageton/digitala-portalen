@@ -111,7 +111,7 @@ body.stitch-portal:not(.portal-game-active) main section:not(#view-game) kbd {
 }
 
 #portal-sidebar {
-  width: 264px;
+  width: 276px;
   flex-shrink: 0;
   background-color: var(--st-sidebar);
   border-right: 1px solid var(--st-border);
@@ -165,25 +165,33 @@ body.stitch-portal:not(.portal-game-active) main section:not(#view-game) kbd {
   }
 }
 
-/* Sidebar header brand + Goran Ageton avatar */
+/* Sidebar header brand + Goran Ageton avatar (+75%: 80x80px, unchanged text size) */
 .st-brand-block {
+  position: relative;
   padding: 14px 16px;
   border-bottom: 1px solid var(--st-border);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .st-avatar-frame {
-  width: 46px;
-  height: 46px;
+  width: 80px;
+  height: 80px;
   border-radius: 6px;
   overflow: hidden;
   border: 1.5px solid var(--st-accent);
   background: var(--st-surface);
   flex-shrink: 0;
+}
+
+.st-collapse-corner {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px !important;
+  height: 26px !important;
 }
 
 .st-brand-title {

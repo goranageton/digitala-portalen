@@ -8,8 +8,8 @@ Portalen hade vuxit till 10 huvudflikar i en trång toppmeny plus en separat hö
 
 ## Beslut
 1. **Hopfällbar vänstermeny + fullbredds arbetsyta (`index.html`, `ui/stitch-theme.css`):**
-   - Ersätter den tidigare toppfliksraden och högerpanelen med en `264px` hopfällbar vänstermeny (`#portal-sidebar`) som på mobil/surfplatta öppnas som sidodraglåda.
-   - Visar **Digitala Hjälpmedel / Goran Ageton** med `profile.jpg` högst upp i sidomenyn.
+   - Ersätter den tidigare toppfliksraden och högerpanelen med en `276px` hopfällbar vänstermeny (`#portal-sidebar`) som på mobil/surfplatta öppnas som sidodraglåda.
+   - Visar **Digitala Hjälpmedel / Goran Ageton** med `profile.jpg` i tydlig `80×80px`-ram (+75 % större bild med bibehållen `14px`/`12px`-textstorlek) högst upp i sidomenyn.
    - Grupperar de 10 vyerna i *Översikt & Stöd*, *Drift & Lager*, *Verktyg* samt *Mina genvägar* (med bibehållen anpassningsfunktion).
    - Samlar *Backup*, *Importera*, *Accentfärg*, *Tema (Mörkt/Ljust)* och *Lås* i sidomenyns fot.
 2. **Stitch-designsystem i mörkt tema + valbar accent (`ui/stitch-theme.css`):**
@@ -17,8 +17,9 @@ Portalen hade vuxit till 10 huvudflikar i en trång toppmeny plus en separat hö
    - Ljust läge (☀️) använder Google Stitchs nordiska varma stenton (`#f9faf2`).
    - Typografi: **Manrope** (rubriker/nav), **Open Sans** (brödtext/tabeller) och **Spline Sans Mono** (individnr, serienr, artikelnr, URL:er med `tabular-nums`).
    - Enkel 1-klicksväxel mellan **Skogsgrön (Stitch)** (standard) och **Indigo (tidigare accent)** sparad i `localStorage`.
-3. **Länkar-fliken med Tabell- och Kortvy:**
-   - Stödjer både Stitchs rena tabellvy (standard) och den klassiska kortvyn, båda med dra-och-släpp-sortering och `localStorage`-minne.
+3. **Enhetlig Tabell- och Kortvy på alla tre flikar under *Översikt & Stöd*:**
+   - **Länkar**, **Lathundar & Guider** och **Anteckningar & Larm** har samma raka verktygsrad med sök, filter, **`Tabell | Kort`**-växel (Tabell som standard, sparas i `localStorage`) och primärknapp.
+   - Alla bilagor (PDF/Word/Excel/Bilder), stor läsvy, larmstatus, ljudtest och dra-och-släpp fungerar 100 % i båda visningslägena.
 4. **100 % bevarad funktionalitet:**
    - All befintlig domänlogik (RMA-ordning, skannerfokus, Evondos Licens `90526` + `Exportera/Importera klara`, Reservdelar, Lagerkontroll, Konvertera, Backup/Supabase och Spel) behålls oförändrad.
 
