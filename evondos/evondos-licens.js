@@ -757,6 +757,7 @@
 
           <div id="ev-dropzone" class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/80 dark:bg-slate-900/60 p-10 text-center transition">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-klar90526-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleKlar90526Input(event)" />
             <input id="ev-lager87-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleLager87Input(event)" />
             <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-2xl mb-3">
               <i class="fa-solid fa-file-excel"></i>
@@ -770,6 +771,12 @@
                 class="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-2">
                 <i class="fa-solid fa-upload"></i>
                 <span>Importera Crystal-fil (.xlsx / .xls)</span>
+              </button>
+              <button type="button" onclick="document.getElementById('ev-klar90526-input').click()"
+                class="h-10 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 text-xs font-bold transition inline-flex items-center gap-2"
+                title="Importera Excel/CSV med Individ eller Serienr (t.ex. Serial/Lot Number) för att automatiskt flytta nya maskiner till Klar (90526)">
+                <i class="fa-solid fa-circle-check"></i>
+                <span>Importera Klar (90526)</span>
               </button>
               <button type="button" onclick="document.getElementById('ev-lager87-input').click()"
                 class="h-10 px-4 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-600 dark:text-teal-300 border border-teal-500/40 text-xs font-bold transition inline-flex items-center gap-2"
@@ -954,11 +961,18 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-klar90526-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleKlar90526Input(event)" />
             <input id="ev-lager87-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleLager87Input(event)" />
             <button type="button" onclick="document.getElementById('ev-file-input').click()"
               class="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-1.5">
               <i class="fa-solid fa-file-excel"></i>
               <span>Importera Crystal-fil</span>
+            </button>
+            <button type="button" onclick="document.getElementById('ev-klar90526-input').click()"
+              class="h-9 px-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-300 border border-emerald-500/40 text-xs font-bold transition inline-flex items-center gap-1.5"
+              title="Importera Excel/CSV med Individ eller Serienr (t.ex. Serial/Lot Number) så nya maskiner automatiskt flyttas till Klar (90526) utan dubbletter">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>Importera Klar (90526)</span>
             </button>
             <button type="button" onclick="document.getElementById('ev-lager87-input').click()"
               class="h-9 px-3.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-600 dark:text-teal-300 border border-teal-500/40 text-xs font-bold transition inline-flex items-center gap-1.5"
@@ -1449,8 +1463,9 @@
     reader.readAsArrayBuffer(file);
   }
 
-  function parseLager87Aoa(aoa) {
+  function parseLager87Aoa(aoa, options = {}) {
     if (!Array.isArray(aoa) || !aoa.length) return { entries: [], count: 0 };
+    const allow90526 = Boolean(options.allow90526);
 
     let headerIdx = -1;
     let headers = [];
@@ -1459,7 +1474,10 @@
       if (!Array.isArray(row)) continue;
       const norm = row.map(normalizeHeader);
       const hasIndivid = norm.some(h => h === 'individ' || h === 'individnr' || h === 'individnummer' || h === 'individ-nr' || h === 'individ nr');
-      const hasSerienr = norm.some(h => h === 'serienr' || h === 'serienummer' || h === 'serial' || h === 'serie-nr');
+      const hasSerienr = norm.some(h =>
+        h === 'serienr' || h === 'serienummer' || h === 'serial' || h === 'serie-nr'
+        || h.includes('serial/lot') || h.includes('serial / lot') || h.includes('serial number')
+      );
       if (hasIndivid || hasSerienr) {
         headerIdx = i;
         headers = norm;
@@ -1484,7 +1502,7 @@
       };
 
       const idxIndivid = colOf('individ', 'individnr', 'individnummer', 'individ-nr', 'individ nr');
-      const idxSerienr = colOf('serienr', 'serienummer', 'serial', 'serie-nr');
+      const idxSerienr = colOf('serienr', 'serienummer', 'serial/lot', 'serial / lot', 'serial number', 'serial', 'serie-nr');
       const idxArtikel = colOf('artikel', 'artnr', 'artikelnummer', 'artikelnr', 'art.nr');
 
       for (let r = headerIdx + 1; r < aoa.length; r++) {
@@ -1495,8 +1513,12 @@
         const artikel = idxArtikel !== -1 ? String(row[idxArtikel] ?? '').trim() : '';
 
         if (!individ && !serienr) continue;
-        if (normalizeHeader(individ) === 'individ' || normalizeHeader(serienr) === 'serienr') continue;
-        if (artikel === RENEWAL_ARTICLE) continue;
+        if (
+          normalizeHeader(individ) === 'individ'
+          || normalizeHeader(serienr) === 'serienr'
+          || normalizeHeader(serienr).includes('serial/lot')
+        ) continue;
+        if (!allow90526 && artikel === RENEWAL_ARTICLE) continue;
 
         const dedupKey = `${individ.toUpperCase()}|${serienr.toUpperCase()}`;
         if (seen.has(dedupKey)) continue;
@@ -1665,6 +1687,185 @@
     reader.readAsArrayBuffer(file);
   }
 
+  function applyKlar90526Entries(entries) {
+    const today = getTodayLocal();
+    const todayIso = toIsoDate(today);
+    const defaultYY = String(today.getFullYear()).slice(-2);
+
+    // Samla alla redan klara (både 90526 och Lager 87) så vi hoppar över dem 100 % utan dubbletter
+    const existingRenewedSerials = extractRenewedSerials(state.records);
+    const existingKlarIndivids = new Set();
+    const existingKlarSerials = new Set(existingRenewedSerials);
+    const byIndivid = new Map();
+    const bySerial = new Map();
+
+    state.records.forEach(rec => {
+      if (!rec || isArticleSwapScrap(rec)) return;
+      const enr = enrichRecord(rec, state.tracking, state.leadDays, today);
+      const normInd = String(rec.individ || '').trim().toUpperCase();
+      const rawSer = String(rec.serienr || '').trim();
+      const normSer = rawSer.toUpperCase();
+
+      if (!enr.isDeleted && (enr.bucket === 'klar' || enr.bucket === 'klar_behall')) {
+        if (normInd) existingKlarIndivids.add(normInd);
+        if (enr.individ) existingKlarIndivids.add(String(enr.individ).trim().toUpperCase());
+        if (isValidSerial(rawSer)) existingKlarSerials.add(normSer);
+      }
+      if (normInd) byIndivid.set(normInd, rec);
+      if (isValidSerial(rawSer)) {
+        if (!bySerial.has(normSer)) bySerial.set(normSer, []);
+        bySerial.get(normSer).push(rec);
+      }
+    });
+
+    let newlyMatchedCount = 0;
+    let skippedExistingCount = 0;
+    let savedForFutureCount = 0;
+    const touchedKeys = new Set();
+
+    entries.forEach(item => {
+      const rawInd = String(item.individ || '').trim();
+      const rawSer = String(item.serienr || '').trim();
+      const normInd = rawInd.toUpperCase();
+      const normSer = rawSer.toUpperCase();
+
+      // Strippa eventuellt 2-siffrigt årsprefix om filen redan har t.ex. "26PP022809"
+      const mYear = rawInd.match(/^(\d{2})(.+)$/);
+      const strippedSerFromInd = (mYear && isValidSerial(mYear[2])) ? mYear[2].trim().toUpperCase() : '';
+      const entryYear = (mYear && isValidSerial(mYear[2])) ? mYear[1] : defaultYY;
+
+      // 100 % skydd: finns Individ eller Serienr redan i Klar eller Klar (behåll ID) Lager 87 -> hoppa över!
+      if (
+        (normInd && existingKlarIndivids.has(normInd))
+        || (normSer && existingKlarSerials.has(normSer))
+        || (normInd && existingKlarSerials.has(normInd))
+        || (strippedSerFromInd && existingKlarSerials.has(strippedSerFromInd))
+      ) {
+        skippedExistingCount++;
+        return;
+      }
+
+      const matchedRecs = [];
+      if (normInd && byIndivid.has(normInd)) {
+        matchedRecs.push(byIndivid.get(normInd));
+      } else if (isValidSerial(rawSer) && bySerial.has(normSer)) {
+        matchedRecs.push(...bySerial.get(normSer));
+      } else if (isValidSerial(rawInd) && bySerial.has(normInd)) {
+        matchedRecs.push(...bySerial.get(normInd));
+      } else if (strippedSerFromInd && bySerial.has(strippedSerFromInd)) {
+        matchedRecs.push(...bySerial.get(strippedSerFromInd));
+      }
+
+      if (matchedRecs.length) {
+        matchedRecs.forEach(rec => {
+          const recKey = rec.individ || rec.serienr;
+          const normRecKey = String(recKey || '').trim().toUpperCase();
+          if (!recKey || touchedKeys.has(normRecKey)) {
+            skippedExistingCount++;
+            return;
+          }
+          const enr = enrichRecord(rec, state.tracking, state.leadDays, today);
+          if (!enr.isDeleted && (enr.bucket === 'klar' || enr.bucket === 'klar_behall')) {
+            skippedExistingCount++;
+            return;
+          }
+
+          const existing = state.tracking[recKey] || (rec.serienr ? state.tracking[`SER:${rec.serienr}`] : null) || {};
+          const nextEntry = {
+            ...existing,
+            status: 'klar',
+            klarYear: entryYear,
+            updatedAt: todayIso
+          };
+          state.tracking[recKey] = nextEntry;
+          if (rec.serienr) {
+            state.tracking[`SER:${rec.serienr}`] = nextEntry;
+            existingKlarSerials.add(String(rec.serienr).trim().toUpperCase());
+          }
+          existingKlarIndivids.add(normRecKey);
+          touchedKeys.add(normRecKey);
+          newlyMatchedCount++;
+        });
+      } else {
+        // Spara för framtida Crystal-import ONLY om inte redan markerad som Klar / Lager 87 i tracking
+        const trackCandidateInd = rawInd ? (state.tracking[rawInd] || state.tracking[normInd] || null) : null;
+        const trackCandidateSer = isValidSerial(rawSer) ? (state.tracking[`SER:${rawSer}`] || state.tracking[`SER:${normSer}`] || null) : null;
+        if (
+          (trackCandidateInd && isKlarStatus(trackCandidateInd.status))
+          || (trackCandidateSer && isKlarStatus(trackCandidateSer.status))
+        ) {
+          skippedExistingCount++;
+          return;
+        }
+
+        let saved = false;
+        const nextEntry = {
+          status: 'klar',
+          klarYear: entryYear,
+          updatedAt: todayIso
+        };
+        if (rawInd && !touchedKeys.has(normInd)) {
+          state.tracking[rawInd] = { ...(trackCandidateInd || {}), ...nextEntry };
+          if (isValidSerial(rawInd)) {
+            state.tracking[`SER:${rawInd}`] = { ...(state.tracking[`SER:${rawInd}`] || {}), ...nextEntry };
+            existingKlarSerials.add(normInd);
+          }
+          existingKlarIndivids.add(normInd);
+          touchedKeys.add(normInd);
+          saved = true;
+        }
+        if (isValidSerial(rawSer) && !existingKlarSerials.has(normSer)) {
+          state.tracking[`SER:${rawSer}`] = { ...(trackCandidateSer || {}), ...nextEntry };
+          existingKlarSerials.add(normSer);
+          saved = true;
+        }
+        if (saved) savedForFutureCount++;
+      }
+    });
+
+    saveTracking();
+    notifyCloudSync();
+    return { newlyMatchedCount, skippedExistingCount, savedForFutureCount };
+  }
+
+  function readKlar90526File(file) {
+    if (!file) return;
+    if (typeof window.XLSX === 'undefined') {
+      if (typeof window.showToast === 'function') window.showToast('Excel-biblioteket (XLSX) saknas.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = window.XLSX.read(data, { type: 'array' });
+        const entries = [];
+        wb.SheetNames.forEach(sheetName => {
+          const sheet = wb.Sheets[sheetName];
+          const aoa = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const parsed = parseLager87Aoa(aoa, { allow90526: true });
+          if (parsed.entries.length) entries.push(...parsed.entries);
+        });
+        if (!entries.length) {
+          if (typeof window.showToast === 'function') window.showToast('Hittade inga individ- eller serienummer i Klar (90526)-filen.');
+          return;
+        }
+        const { newlyMatchedCount, skippedExistingCount, savedForFutureCount } = applyKlar90526Entries(entries);
+        render();
+        if (typeof window.showToast === 'function') {
+          const parts = [];
+          parts.push(`${newlyMatchedCount} nya → Klar (90526)`);
+          if (skippedExistingCount > 0) parts.push(`${skippedExistingCount} st hoppades över (fanns redan i Klar/Lager 87)`);
+          if (savedForFutureCount > 0) parts.push(`${savedForFutureCount} st sparade inför nästa Crystal-import`);
+          window.showToast(`Klar (90526): ${parts.join(', ')}!`);
+        }
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa Klar (90526)-filen: ' + (err?.message || 'Okänt fel'));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
   function buildExportSheets(all, leadDays) {
     const headers = [
       '3-årsstatus',
@@ -1752,6 +1953,12 @@
     handleLager87Input(event) {
       const file = event?.target?.files?.[0];
       if (file) readLager87File(file);
+      if (event?.target) event.target.value = '';
+    },
+
+    handleKlar90526Input(event) {
+      const file = event?.target?.files?.[0];
+      if (file) readKlar90526File(file);
       if (event?.target) event.target.value = '';
     },
 
@@ -2223,6 +2430,7 @@
       deduplicateRenewedRecords,
       parseLager87Aoa,
       applyLager87Entries,
+      applyKlar90526Entries,
       getPermanentKlarRawRecords,
       enrichRecord,
       buildExportSheets,
