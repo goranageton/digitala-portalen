@@ -14,7 +14,7 @@ Användaren vill att rader i korten **`Klar`** (`90526`) och **`Klar (behåll ID
    - Nya rader från Crystal-filen slås ihop med befintliga permanenta Klar-rader i tre steg:
      1. Samla alla `90526`-serienummer från både nya och sparade rader (direkt `Serienr` + strikt `^(\d{2})(.+)$` på `Individ`).
      2. Rensa bort alla äldre icke-`90526`-rader vars serienummer finns bland `90526`-serienumren.
-     3. Deduplicera återstående rader på normaliserat `Individ` och icke-tomt `Serienr` (nya Crystal-raden uppdaterar maskinens data medan befintlig `tracking`-status bevaras; sparade Klar-rader som saknas i nya filen bevaras oförändrade).
+     3. Deduplicera återstående rader enbart på normaliserat `Individ` (kasta aldrig bort två olika `Individ` i Crystal bara för att de delar `Serienr` eller platshållare som `-`/`0`). Nya Crystal-raden uppdaterar maskinens data medan befintlig `tracking`-status bevaras; sparade Klar-rader som saknas i nya filen bevaras oförändrade.
 3. **Molnsynk via befintlig `inventory_state`-tabell i Supabase:**
    - Endast de permanenta `klarRecords` (samt `tracking` och `leadDays`) synkas som `state.inventory.evondosLicens` i `inventory_state.payload` (inte hela 1 800-raders Crystal-filen), vilket håller synken blixtsnabb och kräver ingen ny databastabell.
    - Vid inläsning eller realtidsuppdatering från Supabase slås molndatan ihop med lokal data via samma 100 % dubblettfria merge-funktion.

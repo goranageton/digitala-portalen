@@ -274,6 +274,11 @@
     return { records, skippedGapRows };
   }
 
+  function isValidSerial(ser) {
+    const s = String(ser || '').trim();
+    return Boolean(s && s !== '-' && s !== '–' && s !== '0' && s.length >= 3);
+  }
+
   function extractRenewedSerials(records) {
     const renewedSerials = new Set();
     if (!Array.isArray(records)) return renewedSerials;
@@ -281,12 +286,12 @@
       if (String(r?.artikel || '').trim() !== RENEWAL_ARTICLE) return;
       const ind = String(r?.individ || '').trim();
       const ser = String(r?.serienr || '').trim();
-      if (ser) {
+      if (isValidSerial(ser)) {
         renewedSerials.add(ser.toUpperCase());
       }
-      // Strikt 100 % matchning: exakt 2-siffrigt år före icke-tomt serienummer (t.ex. 26PP018995 -> PP018995)
+      // Strikt 100 % matchning: exakt 2-siffrigt år före giltigt serienummer (t.ex. 26PP018995 -> PP018995)
       const m = ind.match(/^(\d{2})(.+)$/);
-      if (m && m[2].trim()) {
+      if (m && isValidSerial(m[2])) {
         renewedSerials.add(m[2].trim().toUpperCase());
       }
     });
@@ -301,13 +306,13 @@
       return { records: [], removedOldCount: 0, duplicateSkippedCount: 0, crystal90526Count: 0, keptPreservedCount: 0 };
     }
 
-    // Steg 1: Samla ALLA 90526-serienummer från både nya Crystal-filen och sparade Klar-rader
+    // Steg 1: Samla ALLA giltiga 90526-serienummer från både nya Crystal-filen och sparade Klar-rader
     const renewedSerials = extractRenewedSerials(combined);
 
     // Steg 2 & 3: Prioritera nya Crystal-rader (fräsch data), rensa äldre 83322/87613 som matchar 90526 100 %,
-    // och garantera 0 dubbletter på både normaliserat Individ och icke-tomt Serienr.
+    // och deduplicera enbart på normaliserat Individ (kasta ALDRIG bort olika Individ som råkar dela Serienr/platshållare).
     const seenIndivids = new Set();
-    const seenSerials = new Set();
+    const seenNoIndividKeys = new Set();
     const kept = [];
     let removedOldCount = 0;
     let duplicateSkippedCount = 0;
@@ -319,20 +324,29 @@
         if (!r || typeof r !== 'object') return;
         const art = String(r.artikel || '').trim();
         const normInd = String(r.individ || '').trim().toUpperCase();
-        const normSer = String(r.serienr || '').trim().toUpperCase();
+        const rawSer = String(r.serienr || '').trim();
+        const normSer = rawSer.toUpperCase();
 
-        if (art !== RENEWAL_ARTICLE && normSer && renewedSerials.has(normSer)) {
+        if (art !== RENEWAL_ARTICLE && isValidSerial(rawSer) && renewedSerials.has(normSer)) {
           removedOldCount++;
           return;
         }
 
-        if ((normInd && seenIndivids.has(normInd)) || (normSer && seenSerials.has(normSer))) {
-          duplicateSkippedCount++;
-          return;
+        if (normInd) {
+          if (seenIndivids.has(normInd)) {
+            duplicateSkippedCount++;
+            return;
+          }
+          seenIndivids.add(normInd);
+        } else {
+          const fallbackKey = `${art}|${normSer}|${String(r.anskaffningsdatum || '').trim()}`;
+          if (seenNoIndividKeys.has(fallbackKey)) {
+            duplicateSkippedCount++;
+            return;
+          }
+          seenNoIndividKeys.add(fallbackKey);
         }
 
-        if (normInd) seenIndivids.add(normInd);
-        if (normSer) seenSerials.add(normSer);
         if (art === RENEWAL_ARTICLE) crystal90526Count++;
         if (isPreserved) keptPreservedCount++;
         kept.push(r);
