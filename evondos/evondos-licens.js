@@ -387,7 +387,12 @@
     const origBenamning = rec.benamning || '';
     const origSerienr = rec.serienr || '';
     const key = origIndivid || origSerienr;
-    const track = trackingMap[key] || (origSerienr ? trackingMap[`SER:${origSerienr}`] : null) || {};
+    const upperKey = key ? key.toUpperCase() : '';
+    const upperSer = origSerienr ? origSerienr.toUpperCase() : '';
+    const track = trackingMap[key]
+      || (upperKey && upperKey !== key ? trackingMap[upperKey] : null)
+      || (origSerienr ? (trackingMap[`SER:${origSerienr}`] || (upperSer !== origSerienr ? trackingMap[`SER:${upperSer}`] : null)) : null)
+      || {};
     const isCrystalRenewal = origArtikel === RENEWAL_ARTICLE;
     const hasExplicitStatus = WORK_STATUSES.some(s => s.id === track.status);
     const workStatus = hasExplicitStatus
@@ -752,6 +757,7 @@
 
           <div id="ev-dropzone" class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 dark:hover:border-indigo-400 bg-slate-50/80 dark:bg-slate-900/60 p-10 text-center transition">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-lager87-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleLager87Input(event)" />
             <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-2xl mb-3">
               <i class="fa-solid fa-file-excel"></i>
             </div>
@@ -764,6 +770,12 @@
                 class="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-2">
                 <i class="fa-solid fa-upload"></i>
                 <span>Importera Crystal-fil (.xlsx / .xls)</span>
+              </button>
+              <button type="button" onclick="document.getElementById('ev-lager87-input').click()"
+                class="h-10 px-4 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-600 dark:text-teal-300 border border-teal-500/40 text-xs font-bold transition inline-flex items-center gap-2"
+                title="Importera 83322 / 87613 från annat system så de automatiskt flyttas till Klar (behåll ID) Lager 87">
+                <i class="fa-solid fa-warehouse"></i>
+                <span>Importera Lager 87</span>
               </button>
             </div>
           </div>
@@ -942,10 +954,17 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <input id="ev-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleFileInput(event)" />
+            <input id="ev-lager87-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="window.portalEvondosLicens.handleLager87Input(event)" />
             <button type="button" onclick="document.getElementById('ev-file-input').click()"
               class="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm shadow-emerald-600/25 transition inline-flex items-center gap-1.5">
               <i class="fa-solid fa-file-excel"></i>
               <span>Importera Crystal-fil</span>
+            </button>
+            <button type="button" onclick="document.getElementById('ev-lager87-input').click()"
+              class="h-9 px-3.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 text-teal-600 dark:text-teal-300 border border-teal-500/40 text-xs font-bold transition inline-flex items-center gap-1.5"
+              title="Importera 83322 / 87613 från annat system så de automatiskt flyttas till Klar (behåll ID) Lager 87 (kan köras flera gånger i rad)">
+              <i class="fa-solid fa-warehouse"></i>
+              <span>Importera Lager 87</span>
             </button>
             <button type="button" onclick="window.portalEvondosLicens.openExportPreview()"
               class="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm shadow-indigo-600/25 transition inline-flex items-center gap-1.5">
@@ -1430,6 +1449,222 @@
     reader.readAsArrayBuffer(file);
   }
 
+  function parseLager87Aoa(aoa) {
+    if (!Array.isArray(aoa) || !aoa.length) return { entries: [], count: 0 };
+
+    let headerIdx = -1;
+    let headers = [];
+    for (let i = 0; i < Math.min(aoa.length, 40); i++) {
+      const row = aoa[i];
+      if (!Array.isArray(row)) continue;
+      const norm = row.map(normalizeHeader);
+      const hasIndivid = norm.some(h => h === 'individ' || h === 'individnr' || h === 'individnummer' || h === 'individ-nr' || h === 'individ nr');
+      const hasSerienr = norm.some(h => h === 'serienr' || h === 'serienummer' || h === 'serial' || h === 'serie-nr');
+      if (hasIndivid || hasSerienr) {
+        headerIdx = i;
+        headers = norm;
+        break;
+      }
+    }
+
+    const entries = [];
+    const seen = new Set();
+
+    if (headerIdx !== -1) {
+      const colOf = (...names) => {
+        for (const n of names) {
+          const idx = headers.indexOf(n);
+          if (idx !== -1) return idx;
+        }
+        for (const n of names) {
+          const idx = headers.findIndex(h => h.includes(n));
+          if (idx !== -1) return idx;
+        }
+        return -1;
+      };
+
+      const idxIndivid = colOf('individ', 'individnr', 'individnummer', 'individ-nr', 'individ nr');
+      const idxSerienr = colOf('serienr', 'serienummer', 'serial', 'serie-nr');
+      const idxArtikel = colOf('artikel', 'artnr', 'artikelnummer', 'artikelnr', 'art.nr');
+
+      for (let r = headerIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r];
+        if (!Array.isArray(row)) continue;
+        const individ = idxIndivid !== -1 ? String(row[idxIndivid] ?? '').trim() : '';
+        const serienr = idxSerienr !== -1 ? String(row[idxSerienr] ?? '').trim() : '';
+        const artikel = idxArtikel !== -1 ? String(row[idxArtikel] ?? '').trim() : '';
+
+        if (!individ && !serienr) continue;
+        if (normalizeHeader(individ) === 'individ' || normalizeHeader(serienr) === 'serienr') continue;
+        if (artikel === RENEWAL_ARTICLE) continue;
+
+        const dedupKey = `${individ.toUpperCase()}|${serienr.toUpperCase()}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        entries.push({ individ, serienr, artikel });
+      }
+    } else {
+      // Reserv: enkel 1- eller 2-kolumnslista utan rubrikrad (individnr eller serienr)
+      for (let r = 0; r < aoa.length; r++) {
+        const row = aoa[r];
+        if (!Array.isArray(row)) continue;
+        const c0 = String(row[0] ?? '').trim();
+        const c1 = row.length > 1 ? String(row[1] ?? '').trim() : '';
+        if (!c0 && !c1) continue;
+        if (normalizeHeader(c0) === 'individ' || normalizeHeader(c0) === 'serienr') continue;
+        const individ = c0;
+        const serienr = c1 && isValidSerial(c1) ? c1 : '';
+        const dedupKey = `${individ.toUpperCase()}|${serienr.toUpperCase()}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        entries.push({ individ, serienr, artikel: '' });
+      }
+    }
+
+    return { entries, count: entries.length };
+  }
+
+  function applyLager87Entries(entries) {
+    const todayIso = toIsoDate(getTodayLocal());
+    const byIndivid = new Map();
+    const bySerial = new Map();
+
+    state.records.forEach(rec => {
+      if (!rec || isArticleSwapScrap(rec)) return;
+      const normInd = String(rec.individ || '').trim().toUpperCase();
+      const rawSer = String(rec.serienr || '').trim();
+      const normSer = rawSer.toUpperCase();
+      if (normInd) byIndivid.set(normInd, rec);
+      if (isValidSerial(rawSer)) {
+        if (!bySerial.has(normSer)) bySerial.set(normSer, []);
+        bySerial.get(normSer).push(rec);
+      }
+    });
+
+    let newlyMatchedCount = 0;
+    let alreadyKlarCount = 0;
+    let savedForFutureCount = 0;
+    let skipped90526Count = 0;
+
+    entries.forEach(item => {
+      if (String(item.artikel || '').trim() === RENEWAL_ARTICLE) {
+        skipped90526Count++;
+        return;
+      }
+      const rawInd = String(item.individ || '').trim();
+      const rawSer = String(item.serienr || '').trim();
+      const normInd = rawInd.toUpperCase();
+      const normSer = rawSer.toUpperCase();
+
+      const matchedRecs = [];
+      if (normInd && byIndivid.has(normInd)) {
+        matchedRecs.push(byIndivid.get(normInd));
+      } else if (isValidSerial(rawSer) && bySerial.has(normSer)) {
+        matchedRecs.push(...bySerial.get(normSer));
+      } else if (isValidSerial(rawInd) && bySerial.has(normInd)) {
+        // Om en 1-kolumnslista innehöll serienummer i kolumn 0
+        matchedRecs.push(...bySerial.get(normInd));
+      }
+
+      if (matchedRecs.length) {
+        matchedRecs.forEach(rec => {
+          if (String(rec.artikel || '').trim() === RENEWAL_ARTICLE) {
+            skipped90526Count++;
+            return;
+          }
+          const recKey = rec.individ || rec.serienr;
+          const existing = state.tracking[recKey] || (rec.serienr ? state.tracking[`SER:${rec.serienr}`] : null) || {};
+          if (existing.status === 'klar') {
+            skipped90526Count++;
+            return;
+          }
+          if (existing.status === 'klar_behall') {
+            alreadyKlarCount++;
+            return;
+          }
+          const nextEntry = {
+            ...existing,
+            status: 'klar_behall',
+            updatedAt: todayIso
+          };
+          delete nextEntry.klarYear;
+          state.tracking[recKey] = nextEntry;
+          if (rec.serienr) state.tracking[`SER:${rec.serienr}`] = nextEntry;
+          newlyMatchedCount++;
+        });
+      } else {
+        // Spara för framtida Crystal-importer (rör aldrig befintlig 'klar' 90526)
+        let saved = false;
+        if (rawInd) {
+          const ex = state.tracking[rawInd] || {};
+          if (ex.status === 'klar') {
+            skipped90526Count++;
+            return;
+          }
+          if (ex.status === 'klar_behall') {
+            alreadyKlarCount++;
+            return;
+          }
+          state.tracking[rawInd] = { ...ex, status: 'klar_behall', updatedAt: todayIso };
+          delete state.tracking[rawInd].klarYear;
+          saved = true;
+        }
+        if (isValidSerial(rawSer)) {
+          const serKey = `SER:${rawSer}`;
+          const ex = state.tracking[serKey] || {};
+          if (ex.status !== 'klar') {
+            state.tracking[serKey] = { ...ex, status: 'klar_behall', updatedAt: todayIso };
+            delete state.tracking[serKey].klarYear;
+            saved = true;
+          }
+        }
+        if (saved) savedForFutureCount++;
+      }
+    });
+
+    saveTracking();
+    notifyCloudSync();
+    return { newlyMatchedCount, alreadyKlarCount, savedForFutureCount, skipped90526Count };
+  }
+
+  function readLager87File(file) {
+    if (!file) return;
+    if (typeof window.XLSX === 'undefined') {
+      if (typeof window.showToast === 'function') window.showToast('Excel-biblioteket (XLSX) saknas.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = window.XLSX.read(data, { type: 'array' });
+        const entries = [];
+        wb.SheetNames.forEach(sheetName => {
+          const sheet = wb.Sheets[sheetName];
+          const aoa = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          const parsed = parseLager87Aoa(aoa);
+          if (parsed.entries.length) entries.push(...parsed.entries);
+        });
+        if (!entries.length) {
+          if (typeof window.showToast === 'function') window.showToast('Hittade inga individ- eller serienummer i Lager 87-filen.');
+          return;
+        }
+        const { newlyMatchedCount, alreadyKlarCount, savedForFutureCount } = applyLager87Entries(entries);
+        render();
+        if (typeof window.showToast === 'function') {
+          const parts = [];
+          parts.push(`${newlyMatchedCount} nya → Klar (behåll ID) Lager 87`);
+          if (alreadyKlarCount > 0) parts.push(`${alreadyKlarCount} st redan klara`);
+          if (savedForFutureCount > 0) parts.push(`${savedForFutureCount} st sparade inför nästa Crystal-import`);
+          window.showToast(`Lager 87: ${parts.join(', ')}!`);
+        }
+      } catch (err) {
+        if (typeof window.showToast === 'function') window.showToast('Kunde inte läsa Lager 87-filen: ' + (err?.message || 'Okänt fel'));
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
   function buildExportSheets(all, leadDays) {
     const headers = [
       '3-årsstatus',
@@ -1511,6 +1746,12 @@
     handleFileInput(event) {
       const file = event?.target?.files?.[0];
       if (file) readUploadedFile(file);
+      if (event?.target) event.target.value = '';
+    },
+
+    handleLager87Input(event) {
+      const file = event?.target?.files?.[0];
+      if (file) readLager87File(file);
       if (event?.target) event.target.value = '';
     },
 
@@ -1980,6 +2221,8 @@
       extractRenewedSerials,
       mergeAndDeduplicateRecords,
       deduplicateRenewedRecords,
+      parseLager87Aoa,
+      applyLager87Entries,
       getPermanentKlarRawRecords,
       enrichRecord,
       buildExportSheets,
