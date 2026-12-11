@@ -88,8 +88,178 @@
     el.textContent = msg;
   }
 
-  // ==================== PDF: KOORDINATBASERAD RAD- & KOLUMNEXTRAHERING ====================
-  async function extractPdfStructuredPages(arrayBuffer) {
+  // ==================== PDF: KOORDINATBASERAD RAD- & KOLUMNEXTRAHERING + LOKAL OCR ====================
+  function clusterRawItemsIntoRows(rawItems, colTolerance = 18) {
+    if (!rawItems.length) return [];
+
+    // Sortera uppifrån och ner (störst Y först i PDF-koordinater), sedan vänster till höger
+    rawItems.sort((a, b) => b.y - a.y || a.x - b.x);
+
+    // Gruppera till visuella rader utifrån Y-koordinat
+    const rowsByY = [];
+    for (const item of rawItems) {
+      const tol = Math.max(3.5, item.h * 0.45);
+      let targetRow = null;
+      for (const r of rowsByY) {
+        if (Math.abs(r.y - item.y) <= tol) {
+          targetRow = r;
+          break;
+        }
+      }
+      if (!targetRow) {
+        targetRow = { y: item.y, items: [] };
+        rowsByY.push(targetRow);
+      }
+      targetRow.items.push(item);
+    }
+
+    // Sortera element inom varje rad från vänster till höger och slå ihop närliggande textfragment i samma cell
+    const mergedRows = rowsByY.map(r => {
+      r.items.sort((a, b) => a.x - b.x);
+      const cells = [];
+      for (const it of r.items) {
+        const prev = cells[cells.length - 1];
+        if (prev) {
+          const gap = it.x - (prev.x + prev.w);
+          const spaceThreshold = Math.max(4, it.h * 0.65);
+          if (gap <= spaceThreshold) {
+            prev.text = `${prev.text} ${it.text}`.replace(/\s+/g, ' ').trim();
+            prev.w = Math.max(prev.w, (it.x + it.w) - prev.x);
+            continue;
+          }
+        }
+        cells.push({ x: it.x, w: it.w, text: it.text });
+      }
+      return cells;
+    });
+
+    // Klustra X-positioner över sidan för att återskapa kolumner i rätt ordning
+    const allX = mergedRows.flatMap(r => r.map(c => c.x)).sort((a, b) => a - b);
+    const colAnchors = [];
+    for (const x of allX) {
+      const existing = colAnchors.find(ax => Math.abs(ax - x) <= colTolerance);
+      if (existing === undefined) {
+        colAnchors.push(x);
+      }
+    }
+    colAnchors.sort((a, b) => a - b);
+
+    // Placera varje cell i närmaste kolumn-index om sidan har tabellstruktur
+    return mergedRows
+      .map(cells => {
+        if (colAnchors.length <= 1) {
+          return [cells.map(c => c.text).join(' ').trim()];
+        }
+        const rowArr = new Array(colAnchors.length).fill('');
+        for (const c of cells) {
+          let bestIdx = 0;
+          let bestDist = Infinity;
+          for (let i = 0; i < colAnchors.length; i++) {
+            const d = Math.abs(colAnchors[i] - c.x);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          rowArr[bestIdx] = rowArr[bestIdx] ? `${rowArr[bestIdx]} ${c.text}` : c.text;
+        }
+        return rowArr;
+      })
+      .filter(row => row.some(cell => cell.trim() !== ''));
+  }
+
+  let tesseractLoadPromise = null;
+  function loadTesseractScript() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tesseractLoadPromise) return tesseractLoadPromise;
+    tesseractLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      script.async = true;
+      script.onload = () => {
+        if (window.Tesseract) resolve(window.Tesseract);
+        else reject(new Error('Tesseract.js laddades men kunde inte initieras.'));
+      };
+      script.onerror = () => {
+        tesseractLoadPromise = null;
+        reject(new Error('Kunde inte ladda OCR-biblioteket (Tesseract.js). Kontrollera internetanslutningen.'));
+      };
+      document.head.appendChild(script);
+    });
+    return tesseractLoadPromise;
+  }
+
+  async function extractPdfPagesWithOcr(pdf, onProgress) {
+    if (typeof onProgress === 'function') {
+      onProgress('Skannad bild-PDF upptäckt – laddar lokal OCR-motor (Tesseract.js)...');
+    }
+    const Tesseract = await loadTesseractScript();
+    let currentPage = 1;
+    const worker = await Tesseract.createWorker('swe+eng', 1, {
+      logger: m => {
+        if (typeof onProgress === 'function' && m && m.status === 'recognizing text') {
+          const pct = Math.round((m.progress || 0) * 100);
+          onProgress(`Skannad PDF – läser text lokalt med OCR (sida ${currentPage} av ${pdf.numPages}, ${pct} %)...`);
+        }
+      }
+    });
+
+    const pages = [];
+    const scale = 2.0;
+
+    try {
+      for (let p = 1; p <= pdf.numPages; p++) {
+        currentPage = p;
+        if (typeof onProgress === 'function') {
+          onProgress(`Skannad PDF – förbereder sida ${p} av ${pdf.numPages} för lokal OCR...`);
+        }
+        const page = await pdf.getPage(p);
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const { data } = await worker.recognize(canvas);
+        const words = Array.isArray(data?.words) && data.words.length ? data.words : [];
+        let rawItems = words
+          .map(w => {
+            const text = String(w.text || '').replace(/\s+/g, ' ').trim();
+            const b = w.bbox || {};
+            const x = (b.x0 || 0) / scale;
+            const y = (viewport.height - (b.y0 || 0)) / scale;
+            const width = Math.max(1, ((b.x1 || 0) - (b.x0 || 0)) / scale);
+            const height = Math.max(6, ((b.y1 || 0) - (b.y0 || 0)) / scale);
+            return { text, x, y, w: width, h: height };
+          })
+          .filter(it => it.text !== '');
+
+        let structuredRows = clusterRawItemsIntoRows(rawItems, 18);
+
+        // Reserv om words saknades men ren text hittades
+        if (!structuredRows.length && data?.text) {
+          structuredRows = String(data.text)
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .filter(Boolean)
+            .map(line => line.split(/\s{2,}|\t+/).map(c => c.trim()).filter(Boolean));
+        }
+
+        if (structuredRows.length) {
+          pages.push({ pageNum: p, rows: structuredRows });
+        }
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    return pages;
+  }
+
+  async function extractPdfStructuredPages(arrayBuffer, onProgress) {
     setupPdfWorker();
     if (!window.pdfjsLib) {
       throw new Error('PDF.js kunde inte laddas. Kontrollera internetanslutningen.');
@@ -114,89 +284,19 @@
 
       if (!rawItems.length) continue;
 
-      // Sortera uppifrån och ner (störst Y först i PDF-koordinater), sedan vänster till höger
-      rawItems.sort((a, b) => b.y - a.y || a.x - b.x);
-
-      // Gruppera till visuella rader utifrån Y-koordinat
-      const rowsByY = [];
-      for (const item of rawItems) {
-        const tol = Math.max(3.5, item.h * 0.45);
-        let targetRow = null;
-        for (const r of rowsByY) {
-          if (Math.abs(r.y - item.y) <= tol) {
-            targetRow = r;
-            break;
-          }
-        }
-        if (!targetRow) {
-          targetRow = { y: item.y, items: [] };
-          rowsByY.push(targetRow);
-        }
-        targetRow.items.push(item);
-      }
-
-      // Sortera element inom varje rad från vänster till höger och slå ihop närliggande textfragment i samma cell
-      const mergedRows = rowsByY.map(r => {
-        r.items.sort((a, b) => a.x - b.x);
-        const cells = [];
-        for (const it of r.items) {
-          const prev = cells[cells.length - 1];
-          if (prev) {
-            const gap = it.x - (prev.x + prev.w);
-            const spaceThreshold = Math.max(4, it.h * 0.65);
-            if (gap <= spaceThreshold) {
-              prev.text = `${prev.text} ${it.text}`.replace(/\s+/g, ' ').trim();
-              prev.w = Math.max(prev.w, (it.x + it.w) - prev.x);
-              continue;
-            }
-          }
-          cells.push({ x: it.x, w: it.w, text: it.text });
-        }
-        return cells;
-      });
-
-      // Klustra X-positioner över sidan för att återskapa kolumner i rätt ordning
-      const allX = mergedRows.flatMap(r => r.map(c => c.x)).sort((a, b) => a - b);
-      const colAnchors = [];
-      const colTolerance = 18;
-      for (const x of allX) {
-        const existing = colAnchors.find(ax => Math.abs(ax - x) <= colTolerance);
-        if (existing === undefined) {
-          colAnchors.push(x);
-        }
-      }
-      colAnchors.sort((a, b) => a - b);
-
-      // Placera varje cell i närmaste kolumn-index om sidan har tabellstruktur
-      const structuredRows = mergedRows
-        .map(cells => {
-          if (colAnchors.length <= 1) {
-            return [cells.map(c => c.text).join(' ').trim()];
-          }
-          const rowArr = new Array(colAnchors.length).fill('');
-          for (const c of cells) {
-            let bestIdx = 0;
-            let bestDist = Infinity;
-            for (let i = 0; i < colAnchors.length; i++) {
-              const d = Math.abs(colAnchors[i] - c.x);
-              if (d < bestDist) {
-                bestDist = d;
-                bestIdx = i;
-              }
-            }
-            rowArr[bestIdx] = rowArr[bestIdx] ? `${rowArr[bestIdx]} ${c.text}` : c.text;
-          }
-          return rowArr;
-        })
-        // Rensa bort helt tomma skräprader
-        .filter(row => row.some(cell => cell.trim() !== ''));
-
+      const structuredRows = clusterRawItemsIntoRows(rawItems, 18);
       if (structuredRows.length) {
         pages.push({ pageNum: p, rows: structuredRows });
       }
     }
 
-    return pages;
+    if (pages.length) {
+      return { pages, usedOcr: false };
+    }
+
+    // Ingen text hittades i textlagret -> kör lokal OCR på skannade PDF-sidor
+    const ocrPages = await extractPdfPagesWithOcr(pdf, onProgress);
+    return { pages: ocrPages, usedOcr: true };
   }
 
   function compactEmptyColumns(aoa) {
@@ -330,13 +430,16 @@
       convertState.arrayBuffer = buffer;
 
       if (fileType === 'pdf') {
-        convertState.pdfPages = await extractPdfStructuredPages(buffer);
+        const { pages, usedOcr } = await extractPdfStructuredPages(buffer, msg => setStatus(msg, false));
+        convertState.pdfPages = pages;
         const allRows = compactEmptyColumns(convertState.pdfPages.flatMap(p => p.rows));
         convertState.previewRows = allRows;
         initColumnSelection(allRows);
-        convertState.previewTitle = `${convertState.pdfPages.length} sida/sidor • ${allRows.length} rader`;
+        convertState.previewTitle = `${convertState.pdfPages.length} sida/sidor • ${allRows.length} rader${usedOcr ? ' • OCR (skannad PDF)' : ''}`;
         if (!allRows.length) {
-          setStatus('Kunde inte hitta någon extraherbar text i PDF:en (den kan vara skannad som bild).', true);
+          setStatus('Kunde inte hitta någon läsbar text i PDF:en (inte ens med lokal OCR).', true);
+        } else if (usedOcr) {
+          setStatus('Skannad bild-PDF avläst lokalt med OCR – kontrollera gärna siffrorna i förhandsvisningen innan du exporterar.', false);
         } else {
           setStatus('');
         }
