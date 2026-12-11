@@ -293,31 +293,60 @@
     return renewedSerials;
   }
 
-  function deduplicateRenewedRecords(records) {
-    if (!Array.isArray(records) || !records.length) {
-      return { records: [], removedOldCount: 0, crystal90526Count: 0 };
+  function mergeAndDeduplicateRecords(incomingRecords, preservedKlarRecords = []) {
+    const incoming = Array.isArray(incomingRecords) ? incomingRecords : [];
+    const preserved = Array.isArray(preservedKlarRecords) ? preservedKlarRecords : [];
+    const combined = [...incoming, ...preserved];
+    if (!combined.length) {
+      return { records: [], removedOldCount: 0, duplicateSkippedCount: 0, crystal90526Count: 0, keptPreservedCount: 0 };
     }
-    const renewedSerials = extractRenewedSerials(records);
-    let removedOldCount = 0;
-    let crystal90526Count = 0;
+
+    // Steg 1: Samla ALLA 90526-serienummer från både nya Crystal-filen och sparade Klar-rader
+    const renewedSerials = extractRenewedSerials(combined);
+
+    // Steg 2 & 3: Prioritera nya Crystal-rader (fräsch data), rensa äldre 83322/87613 som matchar 90526 100 %,
+    // och garantera 0 dubbletter på både normaliserat Individ och icke-tomt Serienr.
+    const seenIndivids = new Set();
+    const seenSerials = new Set();
     const kept = [];
+    let removedOldCount = 0;
+    let duplicateSkippedCount = 0;
+    let crystal90526Count = 0;
+    let keptPreservedCount = 0;
 
-    records.forEach(r => {
-      const art = String(r?.artikel || '').trim();
-      if (art === RENEWAL_ARTICLE) {
-        crystal90526Count++;
+    const processList = (list, isPreserved) => {
+      list.forEach(r => {
+        if (!r || typeof r !== 'object') return;
+        const art = String(r.artikel || '').trim();
+        const normInd = String(r.individ || '').trim().toUpperCase();
+        const normSer = String(r.serienr || '').trim().toUpperCase();
+
+        if (art !== RENEWAL_ARTICLE && normSer && renewedSerials.has(normSer)) {
+          removedOldCount++;
+          return;
+        }
+
+        if ((normInd && seenIndivids.has(normInd)) || (normSer && seenSerials.has(normSer))) {
+          duplicateSkippedCount++;
+          return;
+        }
+
+        if (normInd) seenIndivids.add(normInd);
+        if (normSer) seenSerials.add(normSer);
+        if (art === RENEWAL_ARTICLE) crystal90526Count++;
+        if (isPreserved) keptPreservedCount++;
         kept.push(r);
-        return;
-      }
-      const ser = String(r?.serienr || '').trim().toUpperCase();
-      if (ser && renewedSerials.has(ser)) {
-        removedOldCount++;
-        return;
-      }
-      kept.push(r);
-    });
+      });
+    };
 
-    return { records: kept, removedOldCount, crystal90526Count };
+    processList(incoming, false);
+    processList(preserved, true);
+
+    return { records: kept, removedOldCount, duplicateSkippedCount, crystal90526Count, keptPreservedCount };
+  }
+
+  function deduplicateRenewedRecords(records) {
+    return mergeAndDeduplicateRecords(records, []);
   }
 
   function getWorkStatusDef(id) {
@@ -491,6 +520,24 @@
   function getEnrichedAll() {
     const today = getTodayLocal();
     return state.records.map(r => enrichRecord(r, state.tracking, state.leadDays, today));
+  }
+
+  function getPermanentKlarRawRecords() {
+    const today = getTodayLocal();
+    const kept = [];
+    state.records.forEach(raw => {
+      const enr = enrichRecord(raw, state.tracking, state.leadDays, today);
+      if (!enr.isDeleted && (enr.bucket === 'klar' || enr.bucket === 'klar_behall')) {
+        kept.push(raw);
+      }
+    });
+    return kept;
+  }
+
+  function notifyCloudSync() {
+    if (typeof window.syncEvondosLicensToCloud === 'function') {
+      window.syncEvondosLicensToCloud(api.getCloudState());
+    }
   }
 
   function matchesScrapFilter(x, scrapFilter) {
@@ -829,7 +876,7 @@
               <span>Exportera alla</span>
             </button>
             <button type="button" onclick="window.portalEvondosLicens.clearImport()"
-              class="h-9 w-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 flex items-center justify-center transition" title="Rensa importerad lista (behåller sparade statusar)">
+              class="h-9 w-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 dark:text-rose-400 flex items-center justify-center transition" title="Rensa ej klarmarkerade rader (Klar &amp; Klar behåll ID Lager 87 behålls alltid kvar)">
               <i class="fa-solid fa-trash-can text-xs"></i>
             </button>
           </div>
@@ -1200,7 +1247,14 @@
           if (typeof window.showToast === 'function') window.showToast('Hittade inga maskinrader i filen.');
           return;
         }
-        const { records, removedOldCount, crystal90526Count } = deduplicateRenewedRecords(rawRecords);
+        const preservedKlar = getPermanentKlarRawRecords();
+        const {
+          records,
+          removedOldCount,
+          duplicateSkippedCount,
+          crystal90526Count,
+          keptPreservedCount
+        } = mergeAndDeduplicateRecords(rawRecords, preservedKlar);
         state.fileName = file.name;
         state.importedAt = new Date().toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
         state.skippedGapRows = skippedGapRows;
@@ -1208,12 +1262,15 @@
         state.currentPage = 1;
         state.monthFilter = '';
         saveImportData();
+        notifyCloudSync();
         render();
         if (typeof window.showToast === 'function') {
-          if (crystal90526Count > 0 || removedOldCount > 0) {
-            const parts = [];
-            if (crystal90526Count > 0) parts.push(`${crystal90526Count} st 90526 → Klar`);
-            if (removedOldCount > 0) parts.push(`${removedOldCount} st äldre rader bortrensade efter 100 % serienr-match`);
+          const parts = [];
+          if (crystal90526Count > 0) parts.push(`${crystal90526Count} st 90526 → Klar`);
+          if (removedOldCount > 0) parts.push(`${removedOldCount} st äldre rader bortrensade`);
+          if (duplicateSkippedCount > 0) parts.push(`${duplicateSkippedCount} st dubbletter förhindrade`);
+          if (keptPreservedCount > 0) parts.push(`${keptPreservedCount} st sparade klara bevarade`);
+          if (parts.length) {
             window.showToast(`Importerade ${records.length} maskiner (${parts.join(', ')})!`);
           } else {
             window.showToast(`Importerade ${records.length} maskiner!`);
@@ -1308,13 +1365,28 @@
     },
 
     clearImport() {
-      if (!confirm('Rensa den importerade listan? (Dina sparade statusar och noteringar finns kvar inför nästa import.)')) return;
-      state.records = [];
-      state.fileName = '';
+      const preservedKlar = getPermanentKlarRawRecords();
+      const msg = preservedKlar.length
+        ? `Rensa alla ej klarmarkerade rader? Dina ${preservedKlar.length} sparade maskiner i Klar och Klar (behåll ID) Lager 87 behålls alltid kvar.`
+        : 'Rensa den importerade listan? (Dina sparade statusar och noteringar finns kvar inför nästa import.)';
+      if (!confirm(msg)) return;
+      state.records = preservedKlar;
+      state.fileName = preservedKlar.length ? 'Sparade klarmarkeringar' : '';
       state.importedAt = '';
       state.skippedGapRows = 0;
+      state.monthFilter = '';
+      state.currentPage = 1;
+      if (preservedKlar.length && state.activeTab !== 'klar' && state.activeTab !== 'klar_behall') {
+        const today = getTodayLocal();
+        const hasKlar90526 = preservedKlar.some(r => enrichRecord(r, state.tracking, state.leadDays, today).bucket === 'klar');
+        state.activeTab = hasKlar90526 ? 'klar' : 'klar_behall';
+      }
       saveImportData();
+      notifyCloudSync();
       render();
+      if (typeof window.showToast === 'function' && preservedKlar.length) {
+        window.showToast(`Rensade ej klarmarkerade rader. ${preservedKlar.length} st i Klar / Lager 87 behölls kvar.`);
+      }
     },
 
     setLeadDays(days) {
@@ -1322,6 +1394,7 @@
       state.leadDays = n;
       state.currentPage = 1;
       saveSettings();
+      notifyCloudSync();
       render();
     },
 
@@ -1482,6 +1555,7 @@
       state.tracking[key] = entry;
       if (origSerienr) state.tracking[`SER:${origSerienr}`] = entry;
       saveTracking();
+      notifyCloudSync();
       render();
 
       if (typeof window.showToast === 'function') {
@@ -1511,6 +1585,7 @@
       state.tracking[key] = entry;
       if (origSerienr) state.tracking[`SER:${origSerienr}`] = entry;
       saveTracking();
+      notifyCloudSync();
     },
 
     async copyCell(val, btn) {
@@ -1544,6 +1619,55 @@
       }
     },
 
+    // --- Molnsynk (Supabase) ---
+    getCloudState() {
+      return {
+        klarRecords: getPermanentKlarRawRecords(),
+        tracking: state.tracking,
+        leadDays: state.leadDays,
+        updatedAt: new Date().toISOString()
+      };
+    },
+
+    applyCloudState(cloudData) {
+      if (!cloudData || typeof cloudData !== 'object') return;
+      let changed = false;
+
+      if (cloudData.tracking && typeof cloudData.tracking === 'object') {
+        const mergedTracking = { ...state.tracking };
+        Object.entries(cloudData.tracking).forEach(([k, v]) => {
+          if (!v || typeof v !== 'object') return;
+          const local = mergedTracking[k];
+          if (!local || (v.updatedAt && (!local.updatedAt || v.updatedAt >= local.updatedAt))) {
+            mergedTracking[k] = { ...v };
+            changed = true;
+          }
+        });
+        state.tracking = mergedTracking;
+        saveTracking();
+      }
+
+      if (Number(cloudData.leadDays) > 0 && Number(cloudData.leadDays) !== state.leadDays) {
+        state.leadDays = Number(cloudData.leadDays);
+        saveSettings();
+        changed = true;
+      }
+
+      if (Array.isArray(cloudData.klarRecords) && cloudData.klarRecords.length) {
+        const merged = mergeAndDeduplicateRecords(state.records, cloudData.klarRecords);
+        if (merged.records.length !== state.records.length || merged.keptPreservedCount > 0 || merged.removedOldCount > 0) {
+          state.records = merged.records;
+          if (!state.fileName && state.records.length) {
+            state.fileName = 'Synkad från molnet';
+          }
+          saveImportData();
+          changed = true;
+        }
+      }
+
+      if (changed && state.initialized) render();
+    },
+
     // --- Backup ---
     getBackupData() {
       return {
@@ -1558,13 +1682,6 @@
 
     restoreBackupData(data) {
       if (!data || typeof data !== 'object') return;
-      if (Array.isArray(data.records)) {
-        state.records = data.records;
-        state.fileName = data.fileName || '';
-        state.importedAt = data.importedAt || '';
-        state.skippedGapRows = data.skippedGapRows || 0;
-        saveImportData();
-      }
       if (data.tracking && typeof data.tracking === 'object') {
         state.tracking = data.tracking;
         saveTracking();
@@ -1573,6 +1690,16 @@
         state.leadDays = Number(data.leadDays);
         saveSettings();
       }
+      if (Array.isArray(data.records)) {
+        const preservedKlar = getPermanentKlarRawRecords();
+        const merged = mergeAndDeduplicateRecords(data.records, preservedKlar);
+        state.records = merged.records;
+        state.fileName = data.fileName || '';
+        state.importedAt = data.importedAt || '';
+        state.skippedGapRows = data.skippedGapRows || 0;
+        saveImportData();
+      }
+      notifyCloudSync();
       if (state.initialized) render();
     },
 
@@ -1582,7 +1709,9 @@
       parseCurrency,
       parseCrystalAoa,
       extractRenewedSerials,
+      mergeAndDeduplicateRecords,
       deduplicateRenewedRecords,
+      getPermanentKlarRawRecords,
       enrichRecord,
       buildExportSheets,
       getFiltered,

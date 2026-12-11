@@ -2957,6 +2957,7 @@
         rekondActivities: [],
         rekondActivityDone: {},
         rekondCount: [],
+        evondosLicens: null,
         garanti: {
           cases: [],
           copiedValues: []
@@ -3312,6 +3313,7 @@
               rekondActivities: Array.isArray(data.inventory.rekondActivities) ? data.inventory.rekondActivities : [],
               rekondActivityDone: (data.inventory.rekondActivityDone && typeof data.inventory.rekondActivityDone === 'object' && !Array.isArray(data.inventory.rekondActivityDone)) ? data.inventory.rekondActivityDone : {},
               rekondCount: Array.isArray(data.inventory.rekondCount) ? data.inventory.rekondCount : [],
+              evondosLicens: (data.inventory.evondosLicens && typeof data.inventory.evondosLicens === 'object') ? data.inventory.evondosLicens : null,
               garanti: (data.inventory.garanti && typeof data.inventory.garanti === 'object') ? {
                 cases: Array.isArray(data.inventory.garanti.cases) ? data.inventory.garanti.cases : [],
                 copiedValues: Array.isArray(data.inventory.garanti.copiedValues) ? data.inventory.garanti.copiedValues : []
@@ -3502,6 +3504,7 @@
               rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
               rekondActivityDone: (p.rekondActivityDone && typeof p.rekondActivityDone === 'object' && !Array.isArray(p.rekondActivityDone)) ? p.rekondActivityDone : {},
               rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
+              evondosLicens: (p.evondosLicens && typeof p.evondosLicens === 'object') ? p.evondosLicens : null,
               garanti: (p.garanti && typeof p.garanti === 'object') ? {
                 cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
                 copiedValues: Array.isArray(p.garanti.copiedValues) ? p.garanti.copiedValues : []
@@ -3514,6 +3517,9 @@
             renderInventory();
             renderRekondCountPivot();
             window.portalGaranti?.render();
+            if (state.inventory.evondosLicens) {
+              window.portalEvondosLicens?.applyCloudState?.(state.inventory.evondosLicens);
+            }
           }
           setCloudStatus('online', 'Synkad');
           return;
@@ -3586,6 +3592,7 @@
             rekondActivities: Array.isArray(p.rekondActivities) ? p.rekondActivities : [],
             rekondActivityDone: (p.rekondActivityDone && typeof p.rekondActivityDone === 'object' && !Array.isArray(p.rekondActivityDone)) ? p.rekondActivityDone : {},
             rekondCount: Array.isArray(p.rekondCount) ? p.rekondCount : [],
+            evondosLicens: (p.evondosLicens && typeof p.evondosLicens === 'object') ? p.evondosLicens : null,
             garanti: (p.garanti && typeof p.garanti === 'object') ? {
               cases: Array.isArray(p.garanti.cases) ? p.garanti.cases : [],
               copiedValues: Array.isArray(p.garanti.copiedValues) ? p.garanti.copiedValues : []
@@ -3594,6 +3601,16 @@
             accessoriesCatalog: Array.isArray(p.accessoriesCatalog) && p.accessoriesCatalog.length ? p.accessoriesCatalog : DEFAULT_ACCESSORIES_CATALOG,
             batteryMultiplier: Number(p.batteryMultiplier) || 4
           };
+        }
+
+        if (state.inventory.evondosLicens) {
+          window.portalEvondosLicens?.applyCloudState?.(state.inventory.evondosLicens);
+        } else if (window.portalEvondosLicens?.getCloudState) {
+          const localCloud = window.portalEvondosLicens.getCloudState();
+          if ((localCloud.klarRecords && localCloud.klarRecords.length) || (localCloud.tracking && Object.keys(localCloud.tracking).length)) {
+            state.inventory.evondosLicens = localCloud;
+            syncInventoryToSupabase(false);
+          }
         }
 
         await saveState();
@@ -5058,6 +5075,13 @@
         syncInventoryTimer = setTimeout(doUpsert, 500);
       }
     }
+
+    window.syncEvondosLicensToCloud = function (cloudPayload) {
+      if (!cloudPayload || typeof cloudPayload !== 'object') return;
+      ensureInventoryStruct();
+      state.inventory.evondosLicens = cloudPayload;
+      syncInventoryToSupabase(false);
+    };
 
     function normalizeCode(val) {
       return String(val ?? '').trim();

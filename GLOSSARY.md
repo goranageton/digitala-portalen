@@ -38,10 +38,10 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   - **Ej påbörjad** – standardstatus.  
   - **Planerad** – inplanerad för licensförlängning (ligger kvar under bevakning).  
   - **Påbörjad** – licensförlängning pågår (ligger kvar under bevakning).  
-  - **Klar (90526 + nytt ID)** – licensförlängning klar med omregistrering till artikel `90526` (`Licensförlängning Evondos`), nytt individnummer `<ÅÅ><Serienr>` och tomt serienummer. Hamnar i vyn *Klar*.  
-  - **Klar (behåll ID) Lager 87** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`. Manuellt klarmarkerade `83322`/`87613` hamnar i sitt eget vykort **Klar (behåll ID) Lager 87**, medan rader som redan har artikel `90526` i Crystal-filen automatiskt hamnar i vyn **Klar**.  
+  - **Klar (90526 + nytt ID)** – licensförlängning klar med omregistrering till artikel `90526` (`Licensförlängning Evondos`), nytt individnummer `<ÅÅ><Serienr>` och tomt serienummer. Hamnar permanent i vyn *Klar*.  
+  - **Klar (behåll ID) Lager 87** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`. Manuellt klarmarkerade `83322`/`87613` hamnar permanent i sitt eget vykort **Klar (behåll ID) Lager 87**, medan rader som redan har artikel `90526` i Crystal-filen automatiskt hamnar permanent i vyn **Klar**.  
   - **Raderad** – maskin som manuellt tagits bort ur bevakningen. Döljs omedelbart från alla aktiva vyer, räknare och Excel-exporter (och stannar borta vid framtida Crystal-importer), men kan visas och återställas via filtret *Licensstatus: Raderad*.  
-  Båda Klar-vyerna kommer med som egna flikar i *Exportera alla* och kan ändras tillbaka när som helst.
+  Båda Klar-vyerna är **permanenta** (raderas aldrig av papperskorgen, synkas till molnet och dubblettkontrolleras automatiskt mot varje ny Crystal-fil), kommer med som egna flikar i *Exportera alla* och kan ändras tillbaka manuellt när som helst.
 
 - **Individstatus**  
   Maskinens driftstatus i Crystal-rapporten (t.ex. `Uthyrd`, `Individen finns på lager`, `Skrotad`).
