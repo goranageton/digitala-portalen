@@ -4,7 +4,8 @@
   const STORAGE_KEYS = {
     data: 'portal_evondos_licens_data',
     tracking: 'portal_evondos_licens_tracking',
-    settings: 'portal_evondos_licens_settings'
+    settings: 'portal_evondos_licens_settings',
+    klarHistory: 'portal_evondos_licens_klar_history'
   };
 
   const WORK_STATUSES = [
@@ -24,10 +25,16 @@
     return id === 'raderad';
   }
 
+  const LICENSE_YEARS = 2;
   const RENEWAL_ARTICLE = '90526';
   const RENEWAL_BENAMNING = 'Licensförlängning Evondos';
   const LAGER_INDIVID_STATUS = 'individen finns på lager';
   const UTHYRD_INDIVID_STATUS = 'uthyrd';
+  const ARTICLE_SWAP_SCRAP_CODE = 'byte av artikelnummer';
+
+  function isArticleSwapScrap(rec) {
+    return String(rec?.skrotningskod || '').trim().toLowerCase() === ARTICLE_SWAP_SCRAP_CODE;
+  }
 
   const LEAD_PRESETS = [
     { days: 14, label: '14 dgr' },
@@ -315,6 +322,7 @@
     const seenNoIndividKeys = new Set();
     const kept = [];
     let removedOldCount = 0;
+    let removedSwapCount = 0;
     let duplicateSkippedCount = 0;
     let crystal90526Count = 0;
     let keptPreservedCount = 0;
@@ -326,6 +334,12 @@
         const normInd = String(r.individ || '').trim().toUpperCase();
         const rawSer = String(r.serienr || '').trim();
         const normSer = rawSer.toUpperCase();
+
+        // Skrotningskod "Byte av artikelnummer" är ej en fysisk maskin (serienumret finns på annan individ)
+        if (art !== RENEWAL_ARTICLE && isArticleSwapScrap(r)) {
+          removedSwapCount++;
+          return;
+        }
 
         if (art !== RENEWAL_ARTICLE && isValidSerial(rawSer) && renewedSerials.has(normSer)) {
           removedOldCount++;
@@ -356,7 +370,7 @@
     processList(incoming, false);
     processList(preserved, true);
 
-    return { records: kept, removedOldCount, duplicateSkippedCount, crystal90526Count, keptPreservedCount };
+    return { records: kept, removedOldCount, removedSwapCount, duplicateSkippedCount, crystal90526Count, keptPreservedCount };
   }
 
   function deduplicateRenewedRecords(records) {
@@ -412,21 +426,24 @@
       }
     }
 
-    const dueDate = addYearsIso(rec.anskaffningsdatum, 3);
+    const dueDate = addYearsIso(rec.anskaffningsdatum, LICENSE_YEARS);
     const diffDays = dueDate ? diffDaysIso(dueDate, refDate) : null;
     const dueMonth = dueDate ? dueDate.slice(0, 7) : '';
 
+    const isArticleSwap = origArtikel !== RENEWAL_ARTICLE && isArticleSwapScrap(rec);
     const hasScrapCode = Boolean(rec.skrotningskod && rec.skrotningskod.toLowerCase() !== 'ej skrotad');
     const isScrappedStatus = rec.individstatus.toLowerCase() === 'skrotad';
     const normIndStatus = String(rec.individstatus || '').trim().toLowerCase();
-    const isUthyrd = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === UTHYRD_INDIVID_STATUS;
-    const isOnLager = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === LAGER_INDIVID_STATUS;
-    const isOtherStatus = !isDeleted && !isKlar && artikel !== RENEWAL_ARTICLE && !isUthyrd && !isOnLager;
-    const isHalfScrapped = hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
+    const isUthyrd = !isDeleted && !isArticleSwap && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === UTHYRD_INDIVID_STATUS;
+    const isOnLager = !isDeleted && !isArticleSwap && !isKlar && artikel !== RENEWAL_ARTICLE && normIndStatus === LAGER_INDIVID_STATUS;
+    const isOtherStatus = !isDeleted && !isArticleSwap && !isKlar && artikel !== RENEWAL_ARTICLE && !isUthyrd && !isOnLager;
+    const isHalfScrapped = !isArticleSwap && hasScrapCode && (!isScrappedStatus || rec.restvarde > 0);
 
     let bucket = 'ok';
     if (isDeleted) {
       bucket = 'deleted';
+    } else if (isArticleSwap) {
+      bucket = 'excluded_swap';
     } else if (isManualKlarBehall) {
       bucket = 'klar_behall';
     } else if (isKlar) {
@@ -451,6 +468,7 @@
       origSerienr,
       isCrystalRenewal,
       isManualKlarBehall,
+      isArticleSwap,
       isDeleted,
       isRenewed,
       isUthyrd,
@@ -502,9 +520,11 @@
     skippedGapRows: savedData?.skippedGapRows || 0,
     records: Array.isArray(savedData?.records) ? savedData.records : [],
     tracking: safeReadJSON(STORAGE_KEYS.tracking, {}),
+    klarHistory: Array.isArray(safeReadJSON(STORAGE_KEYS.klarHistory, [])) ? safeReadJSON(STORAGE_KEYS.klarHistory, []) : [],
     leadDays: Number(savedSettings.leadDays) > 0 ? Number(savedSettings.leadDays) : 30,
     activeTab: 'overdue', // 'overdue' | 'soon' | 'uthyrd' | 'lager' | 'other' | 'klar' | 'klar_behall' | 'all'
     showMonthPanel: false,
+    showKlarHistoryPanel: false,
     scrapFilter: 'all', // 'all' | 'HAS_SCRAP' | 'ANOMALIES' | 'NO_SCRAP' | <exact skrotningskod>
     monthFilter: '',
     artFilter: 'all',
@@ -527,6 +547,10 @@
 
   function saveTracking() {
     safeWriteJSON(STORAGE_KEYS.tracking, state.tracking);
+  }
+
+  function saveKlarHistory() {
+    safeWriteJSON(STORAGE_KEYS.klarHistory, state.klarHistory);
   }
 
   function saveSettings() {
@@ -568,6 +592,7 @@
     const q = state.searchQuery.trim().toLowerCase();
     const showDeletedOnly = state.workStatusFilter === 'raderad';
     return all.filter(x => {
+      if (x.isArticleSwap) return false;
       if (showDeletedOnly) {
         if (!x.isDeleted) return false;
       } else {
@@ -579,6 +604,8 @@
         if (state.activeTab === 'other' && !x.isOtherStatus) return false;
         if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
         if (state.activeTab === 'klar_behall' && x.bucket !== 'klar_behall') return false;
+        // "Alla maskiner" visar endast fysiska maskiner (ej 90526), om man inte uttryckligen filtrerat på 90526 / Klar
+        if (state.activeTab === 'all' && x.bucket === 'klar' && state.artFilter !== RENEWAL_ARTICLE && state.workStatusFilter !== 'klar') return false;
       }
 
       if (!matchesScrapFilter(x, state.scrapFilter)) return false;
@@ -673,21 +700,21 @@
     }
     switch (state.activeTab) {
       case 'overdue':
-        return { title: 'Passerat 3 år', desc: 'Maskiner vars 3-årsgräns har passerats och som inte är markerade som Klar.' };
+        return { title: 'Passerat 2 år', desc: 'Fysiska maskiner vars 2-årsgräns har passerats och som inte är markerade som Klar.' };
       case 'soon':
-        return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Maskiner som når 3-årsgränsen inom vald framförhållning.' };
+        return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Fysiska maskiner som når 2-årsgränsen inom vald framförhållning.' };
       case 'uthyrd':
         return { title: 'Uthyrd', desc: 'Ej klarmarkerade maskiner med individstatus "Uthyrd" (exkl. 90526 och Klar).' };
       case 'lager':
         return { title: 'På lager (Individen finns på lager)', desc: 'Ej klarmarkerade maskiner med individstatus "Individen finns på lager" (exkl. 90526 och Klar).' };
       case 'other':
-        return { title: 'Skrotad / Övriga', desc: 'Ej klarmarkerade maskiner som varken är "Uthyrd" eller "Individen finns på lager" (t.ex. Skrotad).' };
+        return { title: 'Skrotad / Övriga', desc: 'Ej klarmarkerade maskiner som varken är "Uthyrd" eller "Individen finns på lager" (exkl. Byte av artikelnummer).' };
       case 'klar':
-        return { title: 'Klar (90526)', desc: 'Maskiner förlängda på artikel 90526 (från Crystal eller manuellt klarmarkerade med nytt ID).' };
+        return { title: 'Klar (90526)', desc: 'Licensförlängningar på artikel 90526 (ej fysiska maskiner – räknas ej in i Alla maskiner).' };
       case 'klar_behall':
-        return { title: 'Klar (behåll ID) Lager 87', desc: 'Maskiner som manuellt markerats som Klar (behåll ID) Lager 87 med oförändrat individnummer, artikel och serienummer.' };
+        return { title: 'Klar (behåll ID) Lager 87', desc: 'Fysiska maskiner som manuellt markerats som Klar (behåll ID) Lager 87 med oförändrat ID.' };
       default:
-        return { title: 'Alla / Hela listan', desc: 'Samtliga aktiva maskiner i Crystal-rapporten (exkl. manuellt raderade).' };
+        return { title: 'Alla fysiska maskiner', desc: 'Samtliga aktiva fysiska maskiner (exkl. 90526, Byte av artikelnummer och manuellt raderade).' };
     }
   }
 
@@ -709,7 +736,7 @@
               </div>
               <div>
                 <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Evondos Licens</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Licensplanering – ladda upp din Crystal-rapport (.xlsx/.xls) för 3-årsbevakning, 90526-avstämning och ren Excel-export.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Licensplanering – ladda upp din Crystal-rapport (.xlsx/.xls) för 2-årsbevakning, 90526-avstämning och ren Excel-export.</p>
               </div>
             </div>
           </div>
@@ -721,7 +748,7 @@
             </div>
             <div class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Dra och släpp din Crystal-fil här, eller klicka för att välja</div>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
-              Rensar automatiskt bort tomrader och sidrubriker, beräknar 3-årsdatum för alla maskiner (83322 &amp; 87613) samt flyttar 90526 automatiskt till Klar.
+              Rensar automatiskt bort tomrader, sidrubriker och Byte av artikelnummer, beräknar 2-årsdatum för alla fysiska maskiner (83322 &amp; 87613) samt flyttar 90526 automatiskt till Klar.
             </p>
             <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button type="button" onclick="document.getElementById('ev-file-input').click()"
@@ -742,31 +769,32 @@
     const cutoff = new Date(today.getTime() + state.leadDays * 86400000);
     const cutoffYm = toIsoDate(cutoff).slice(0, 7);
 
-    const activeAll = all.filter(x => !x.isDeleted);
-    const cntDeleted = all.length - activeAll.length;
-    const cntOverdue = activeAll.filter(x => x.bucket === 'overdue').length;
-    const cntSoon = activeAll.filter(x => x.bucket === 'soon').length;
-    const cntUthyrd = activeAll.filter(x => x.isUthyrd).length;
-    const cntLager = activeAll.filter(x => x.isOnLager).length;
-    const cntOther = activeAll.filter(x => x.isOtherStatus).length;
+    const activeAll = all.filter(x => !x.isDeleted && !x.isArticleSwap);
+    const physicalAll = activeAll.filter(x => x.bucket !== 'klar');
+    const cntDeleted = all.filter(x => x.isDeleted).length;
+    const cntOverdue = physicalAll.filter(x => x.bucket === 'overdue').length;
+    const cntSoon = physicalAll.filter(x => x.bucket === 'soon').length;
+    const cntUthyrd = physicalAll.filter(x => x.isUthyrd).length;
+    const cntLager = physicalAll.filter(x => x.isOnLager).length;
+    const cntOther = physicalAll.filter(x => x.isOtherStatus).length;
     const cntKlar = activeAll.filter(x => x.bucket === 'klar').length;
-    const cntKlarBehall = activeAll.filter(x => x.bucket === 'klar_behall').length;
-    const cntScrap = activeAll.filter(x => x.hasScrapCode).length;
-    const cntHalfScrapped = activeAll.filter(x => x.isHalfScrapped).length;
+    const cntKlarBehall = physicalAll.filter(x => x.bucket === 'klar_behall').length;
+    const cntScrap = physicalAll.filter(x => x.hasScrapCode).length;
+    const cntHalfScrapped = physicalAll.filter(x => x.isHalfScrapped).length;
 
-    // Unika artiklar & individstatus med antal för dropdowns
+    // Unika artiklar & individstatus med antal för dropdowns (fysiska maskiner)
     const artCounts = {};
     const indStatusCounts = {};
-    activeAll.forEach(x => {
+    physicalAll.forEach(x => {
       if (x.artikel) artCounts[x.artikel] = (artCounts[x.artikel] || 0) + 1;
       if (x.individstatus) indStatusCounts[x.individstatus] = (indStatusCounts[x.individstatus] || 0) + 1;
     });
     const uniqueArts = Object.keys(artCounts).sort();
     const uniqueIndStatus = Object.keys(indStatusCounts).sort((a, b) => (indStatusCounts[b] - indStatusCounts[a]) || a.localeCompare(b, 'sv'));
 
-    // Månadsprognos per YYYY-MM
+    // Månadsprognos per YYYY-MM (fysiska maskiner)
     const byMonth = {};
-    activeAll.forEach(x => {
+    physicalAll.forEach(x => {
       if (!x.dueMonth) return;
       if (!byMonth[x.dueMonth]) byMonth[x.dueMonth] = { total: 0, remaining: 0 };
       byMonth[x.dueMonth].total++;
@@ -793,9 +821,9 @@
     state.currentPage = pag.page;
     const visibleRows = pag.slice;
 
-    // Skrotningskoder för chip-vyn
+    // Skrotningskoder för chip-vyn (fysiska maskiner)
     const scrapCounts = {};
-    activeAll.filter(x => x.hasScrapCode).forEach(x => {
+    physicalAll.filter(x => x.hasScrapCode).forEach(x => {
       scrapCounts[x.skrotningskod] = (scrapCounts[x.skrotningskod] || 0) + 1;
     });
 
@@ -803,7 +831,7 @@
       {
         id: 'overdue',
         icon: '🔴',
-        title: 'Passerat 3 år',
+        title: 'Passerat 2 år',
         count: cntOverdue,
         sub: 'Förläng nu',
         activeCls: 'border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40',
@@ -874,8 +902,8 @@
         id: 'all',
         icon: '📋',
         title: 'Alla maskiner',
-        count: activeAll.length,
-        sub: 'Hela listan',
+        count: physicalAll.length,
+        sub: 'Fysiska maskiner',
         activeCls: 'border-indigo-500 bg-indigo-500/15 ring-1 ring-indigo-500/40',
         idleCls: 'border-slate-200 dark:border-slate-700/80 hover:border-indigo-400',
         numCls: 'text-slate-900 dark:text-white'
@@ -964,24 +992,66 @@
               </span>
             </div>
 
-            ${months.length ? `
-              <button type="button" onclick="window.portalEvondosLicens.toggleMonthPanel()"
-                class="h-7 px-3 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 ${state.showMonthPanel || state.monthFilter
-                  ? 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">
-                <i class="fa-solid fa-calendar-days"></i>
-                <span>Månadsprognos (${months.length} mån)</span>
-                <i class="fa-solid fa-chevron-${state.showMonthPanel ? 'up' : 'down'} text-[10px]"></i>
-              </button>
-            ` : ''}
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${state.klarHistory.length ? `
+                <button type="button" onclick="window.portalEvondosLicens.toggleKlarHistoryPanel()"
+                  class="h-7 px-3 rounded-lg text-xs font-bold border transition inline-flex items-center gap-1.5 ${state.showKlarHistoryPanel
+                    ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/25'}"
+                  title="Visa klarmarkerade maskiner vars status du ändrat – och ta tillbaka med 1 klick">
+                  <i class="fa-solid fa-rotate-left"></i>
+                  <span>Ändrade klara (${state.klarHistory.length})</span>
+                </button>
+              ` : ''}
+              ${months.length ? `
+                <button type="button" onclick="window.portalEvondosLicens.toggleMonthPanel()"
+                  class="h-7 px-3 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 ${state.showMonthPanel || state.monthFilter
+                    ? 'bg-sky-500/15 text-sky-500 dark:text-sky-300 border-sky-500/40'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-sky-400'}">
+                  <i class="fa-solid fa-calendar-days"></i>
+                  <span>Månadsprognos (${months.length} mån)</span>
+                  <i class="fa-solid fa-chevron-${state.showMonthPanel ? 'up' : 'down'} text-[10px]"></i>
+                </button>
+              ` : ''}
+            </div>
           </div>
+
+          <!-- Fällbar panel: Ändrade klara (Ta tillbaka med 1 klick) -->
+          ${state.showKlarHistoryPanel && state.klarHistory.length ? `
+            <div class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-amber-600 dark:text-amber-300 inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-rotate-left"></i>
+                  <span>Klarmarkerade maskiner vars status du ändrat (klicka Ta tillbaka för att återställa):</span>
+                </span>
+                <button type="button" onclick="window.portalEvondosLicens.toggleKlarHistoryPanel()" class="text-xs font-semibold text-slate-400 hover:text-slate-200 transition">Stäng ×</button>
+              </div>
+              <div class="divide-y divide-amber-500/20 max-h-52 overflow-y-auto">
+                ${state.klarHistory.map(h => `
+                  <div class="py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-2 min-w-0">
+                      <span class="font-mono font-bold text-slate-900 dark:text-white">${esc(h.individ || h.key)}</span>
+                      ${h.artikel ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300">${esc(h.artikel)}</span>` : ''}
+                      <span class="text-slate-500 dark:text-slate-400">Var: <strong class="text-emerald-600 dark:text-emerald-300">${esc(h.prevLabel || h.prevStatus)}</strong> → Nu: <strong>${esc(h.newLabel || h.newStatus)}</strong></span>
+                      ${h.changedAt ? `<span class="text-[10px] text-slate-400">(${esc(h.changedAt)})</span>` : ''}
+                    </div>
+                    <button type="button" onclick="window.portalEvondosLicens.restoreFromKlarHistory('${esc(h.key)}')"
+                      class="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition inline-flex items-center gap-1 shrink-0">
+                      <i class="fa-solid fa-rotate-left text-[10px]"></i>
+                      <span>Ta tillbaka</span>
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
 
           <!-- Fällbar Månadsprognos (hopfälld som standard för ren arbetsyta) -->
           ${state.showMonthPanel && months.length ? `
             <div class="rounded-xl bg-white/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-semibold text-slate-600 dark:text-slate-300">
-                  Klicka på en månad för att direkt visa alla maskiner med 3-årsgräns den månaden:
+                  Klicka på en månad för att direkt visa alla fysiska maskiner med 2-årsgräns den månaden:
                 </span>
                 ${state.monthFilter ? `
                   <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('')" class="text-xs font-bold text-rose-400 hover:text-rose-300 transition">
@@ -1018,7 +1088,7 @@
               <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Artikel</span>
               <select onchange="window.portalEvondosLicens.setArtFilter(this.value)"
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <option value="all" ${state.artFilter === 'all' ? 'selected' : ''}>Alla artiklar (${activeAll.length} st)</option>
+                <option value="all" ${state.artFilter === 'all' ? 'selected' : ''}>Alla artiklar (${physicalAll.length} st)</option>
                 ${uniqueArts.map(a => `<option value="${esc(a)}" ${state.artFilter === a ? 'selected' : ''}>${esc(a)}${a === '83322' ? ' – E300' : a === '87613' ? ' – Anna' : a === RENEWAL_ARTICLE ? ` – ${RENEWAL_BENAMNING}` : ''} (${artCounts[a]} st)</option>`).join('')}
               </select>
             </label>
@@ -1027,7 +1097,7 @@
               <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Individstatus</span>
               <select onchange="window.portalEvondosLicens.setIndividStatusFilter(this.value)"
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100">
-                <option value="all" ${state.individStatusFilter === 'all' ? 'selected' : ''}>Alla individstatus (${activeAll.length} st)</option>
+                <option value="all" ${state.individStatusFilter === 'all' ? 'selected' : ''}>Alla individstatus (${physicalAll.length} st)</option>
                 ${uniqueIndStatus.map(s => `<option value="${esc(s)}" ${state.individStatusFilter === s ? 'selected' : ''}>${esc(s)} (${indStatusCounts[s]} st)</option>`).join('')}
               </select>
             </label>
@@ -1053,7 +1123,7 @@
                 <option value="all" ${state.scrapFilter === 'all' ? 'selected' : ''}>Alla</option>
                 <option value="HAS_SCRAP" ${state.scrapFilter === 'HAS_SCRAP' ? 'selected' : ''}>Alla med skrotningskod (${cntScrap} st)</option>
                 <option value="ANOMALIES" ${state.scrapFilter === 'ANOMALIES' ? 'selected' : ''}>⚠️ Bara avvikelser (${cntHalfScrapped} st)</option>
-                <option value="NO_SCRAP" ${state.scrapFilter === 'NO_SCRAP' ? 'selected' : ''}>Ej skrotad / utan kod (${activeAll.length - cntScrap} st)</option>
+                <option value="NO_SCRAP" ${state.scrapFilter === 'NO_SCRAP' ? 'selected' : ''}>Ej skrotad / utan kod (${physicalAll.length - cntScrap} st)</option>
                 ${Object.entries(scrapCounts).sort((a, b) => b[1] - a[1]).map(([code, cnt]) =>
                   `<option value="${esc(code)}" ${state.scrapFilter === code ? 'selected' : ''}>${esc(code)} (${cnt} st)</option>`
                 ).join('')}
@@ -1061,7 +1131,7 @@
             </label>
 
             <label class="block">
-              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">3-årsmånad</span>
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">2-årsmånad</span>
               <select onchange="window.portalEvondosLicens.setMonthDropdown(this.value)"
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 font-mono">
                 <option value="" ${!state.monthFilter ? 'selected' : ''}>Alla månader</option>
@@ -1116,12 +1186,12 @@
           <table class="w-full text-xs text-left border-collapse">
             <thead class="bg-slate-100 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <tr>
-                <th class="py-2.5 px-3 whitespace-nowrap">3-årsstatus</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">2-årsstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Licensstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Individ</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Artikel</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Serienr</th>
-                <th class="py-2.5 px-3 whitespace-nowrap">Anskaffning → 3 år</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Anskaffning → 2 år</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Individstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Skrotningskod</th>
                 <th class="py-2.5 px-3 whitespace-nowrap text-right">Restvärde</th>
@@ -1283,10 +1353,28 @@
           if (typeof window.showToast === 'function') window.showToast('Hittade inga maskinrader i filen.');
           return;
         }
+        // Varje 90526-rad som finns i nya Crystal-filen ska alltid in i Klar-kortet (nollställ ev. gammal raderad-spärr)
+        let trackingUpdated = false;
+        rawRecords.forEach(r => {
+          if (String(r?.artikel || '').trim() !== RENEWAL_ARTICLE) return;
+          const k = String(r.individ || r.serienr || '').trim();
+          const ser = String(r.serienr || '').trim();
+          if (k && state.tracking[k] && isDeletedStatus(state.tracking[k].status)) {
+            delete state.tracking[k];
+            trackingUpdated = true;
+          }
+          if (ser && state.tracking[`SER:${ser}`] && isDeletedStatus(state.tracking[`SER:${ser}`].status)) {
+            delete state.tracking[`SER:${ser}`];
+            trackingUpdated = true;
+          }
+        });
+        if (trackingUpdated) saveTracking();
+
         const preservedKlar = getPermanentKlarRawRecords();
         const {
           records,
           removedOldCount,
+          removedSwapCount,
           duplicateSkippedCount,
           crystal90526Count,
           keptPreservedCount
@@ -1303,13 +1391,15 @@
         if (typeof window.showToast === 'function') {
           const parts = [];
           if (crystal90526Count > 0) parts.push(`${crystal90526Count} st 90526 → Klar`);
+          if (removedSwapCount > 0) parts.push(`${removedSwapCount} st Byte av artikelnummer bortfiltrerade`);
           if (removedOldCount > 0) parts.push(`${removedOldCount} st äldre rader bortrensade`);
           if (duplicateSkippedCount > 0) parts.push(`${duplicateSkippedCount} st dubbletter förhindrade`);
           if (keptPreservedCount > 0) parts.push(`${keptPreservedCount} st sparade klara bevarade`);
+          const physCount = records.filter(r => String(r.artikel || '').trim() !== RENEWAL_ARTICLE).length;
           if (parts.length) {
-            window.showToast(`Importerade ${records.length} maskiner (${parts.join(', ')})!`);
+            window.showToast(`Importerade ${physCount} fysiska maskiner (${parts.join(', ')})!`);
           } else {
-            window.showToast(`Importerade ${records.length} maskiner!`);
+            window.showToast(`Importerade ${physCount} fysiska maskiner!`);
           }
         }
       } catch (err) {
@@ -1321,7 +1411,7 @@
 
   function buildExportSheets(all, leadDays) {
     const headers = [
-      '3-årsstatus',
+      '2-årsstatus',
       'Licensstatus',
       'Individ',
       'F.d. individnr',
@@ -1329,7 +1419,7 @@
       'Artikel benämning',
       'Serienr',
       'Anskaffningsdatum',
-      '3-årsdatum',
+      '2-årsdatum',
       'Dagar kvar',
       'Individstatus',
       'Skrotningskod',
@@ -1339,7 +1429,7 @@
     ];
 
     const toRow = x => [
-      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID) Lager 87' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
+      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID) Lager 87' : x.bucket === 'overdue' ? 'Passerat 2 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
       getWorkStatusDef(x.workStatus).label,
       x.individ,
       x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? x.origIndivid : '',
@@ -1358,18 +1448,19 @@
 
     const colWidths = [16, 22, 18, 15, 10, 42, 14, 16, 14, 12, 22, 28, 34, 15, 24];
 
-    const active = all.filter(x => !x.isDeleted);
+    const active = all.filter(x => !x.isDeleted && !x.isArticleSwap);
+    const physical = active.filter(x => x.bucket !== 'klar');
     const klar90526 = active.filter(x => x.bucket === 'klar');
-    const klarBehall = active.filter(x => x.bucket === 'klar_behall');
-    const overdue = active.filter(x => x.bucket === 'overdue');
-    const soon = active.filter(x => x.bucket === 'soon');
-    const uthyrd = active.filter(x => x.isUthyrd);
-    const lager = active.filter(x => x.isOnLager);
-    const other = active.filter(x => x.isOtherStatus);
-    const scrap = active.filter(x => x.hasScrapCode);
+    const klarBehall = physical.filter(x => x.bucket === 'klar_behall');
+    const overdue = physical.filter(x => x.bucket === 'overdue');
+    const soon = physical.filter(x => x.bucket === 'soon');
+    const uthyrd = physical.filter(x => x.isUthyrd);
+    const lager = physical.filter(x => x.isOnLager);
+    const other = physical.filter(x => x.isOtherStatus);
+    const scrap = physical.filter(x => x.hasScrapCode);
 
     const sheets = [];
-    if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
+    if (overdue.length) sheets.push({ name: 'Passerat 2 år', headers, rows: overdue.map(toRow), colWidths });
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
     if (uthyrd.length) sheets.push({ name: 'Uthyrd', headers, rows: uthyrd.map(toRow), colWidths });
     if (lager.length) sheets.push({ name: 'På lager', headers, rows: lager.map(toRow), colWidths });
@@ -1377,7 +1468,7 @@
     if (klar90526.length) sheets.push({ name: 'Klar (90526)', headers, rows: klar90526.map(toRow), colWidths });
     if (klarBehall.length) sheets.push({ name: 'Klar (behåll ID) Lager 87', headers, rows: klarBehall.map(toRow), colWidths });
     if (scrap.length) sheets.push({ name: 'Skrotningskoder', headers, rows: scrap.map(toRow), colWidths });
-    sheets.push({ name: 'Alla rensade', headers, rows: active.map(toRow), colWidths });
+    sheets.push({ name: 'Alla fysiska maskiner', headers, rows: physical.map(toRow), colWidths });
 
     return sheets;
   }
@@ -1450,6 +1541,46 @@
     toggleMonthPanel() {
       state.showMonthPanel = !state.showMonthPanel;
       render();
+    },
+
+    toggleKlarHistoryPanel() {
+      state.showKlarHistoryPanel = !state.showKlarHistoryPanel;
+      render();
+    },
+
+    restoreFromKlarHistory(key) {
+      const idx = state.klarHistory.findIndex(h => h.key === key);
+      if (idx === -1) return;
+      const item = state.klarHistory[idx];
+      const todayIso = toIsoDate(getTodayLocal());
+
+      if (item.wasImplicitCrystalKlar) {
+        delete state.tracking[item.key];
+        if (item.origSerienr) delete state.tracking[`SER:${item.origSerienr}`];
+      } else {
+        const restored = {
+          ...(state.tracking[item.key] || {}),
+          status: item.prevStatus,
+          updatedAt: todayIso
+        };
+        if (item.prevStatus === 'klar' && item.prevKlarYear) {
+          restored.klarYear = item.prevKlarYear;
+        } else {
+          delete restored.klarYear;
+        }
+        state.tracking[item.key] = restored;
+        if (item.origSerienr) state.tracking[`SER:${item.origSerienr}`] = restored;
+      }
+
+      state.klarHistory.splice(idx, 1);
+      if (!state.klarHistory.length) state.showKlarHistoryPanel = false;
+      saveTracking();
+      saveKlarHistory();
+      notifyCloudSync();
+      render();
+      if (typeof window.showToast === 'function') {
+        window.showToast(`Tog tillbaka ${item.individ || item.key} till ${item.prevLabel || 'Klar'}!`);
+      }
     },
 
     filterByWorkInProgress() {
@@ -1577,12 +1708,42 @@
     setRowWorkStatus(key, origSerienr, newStatus) {
       if (!WORK_STATUSES.some(s => s.id === newStatus)) return;
       const existing = state.tracking[key] || (origSerienr ? state.tracking[`SER:${origSerienr}`] : null) || {};
+      const rawRec = state.records.find(r => (r.individ || r.serienr) === key) || null;
+      const isCrystal90526 = Boolean(rawRec && String(rawRec.artikel || '').trim() === RENEWAL_ARTICLE);
+      const hasExplicitExisting = WORK_STATUSES.some(s => s.id === existing.status);
+      const currentEffectiveStatus = hasExplicitExisting
+        ? existing.status
+        : (isCrystal90526 ? 'klar_behall' : 'ej_paborjad');
+
+      if (currentEffectiveStatus === newStatus) return;
+
+      // Varning alltid när man ändrar status på en klarmarkerad maskin (Klar / Klar (behåll ID) Lager 87)
+      const isCurrentlyKlar = isKlarStatus(currentEffectiveStatus);
+      const prevLabel = isCrystal90526 && currentEffectiveStatus === 'klar_behall'
+        ? 'Klar (90526 • Crystal)'
+        : getWorkStatusDef(currentEffectiveStatus).label;
+      const nextLabel = getWorkStatusDef(newStatus).filterLabel || getWorkStatusDef(newStatus).label;
+      const displayIndivid = rawRec ? (rawRec.individ || key) : key;
+
+      if (isCurrentlyKlar) {
+        const ok = confirm(
+          `⚠️ VARNING: Maskinen ${displayIndivid} är markerad som "${prevLabel}".\n\n` +
+          `Är du säker på att du verkligen vill ändra dess status till "${nextLabel}"?\n\n` +
+          `(Du kan alltid ta tillbaka den senare via knappen "Ändrade klara".)`
+        );
+        if (!ok) {
+          render();
+          return;
+        }
+      }
+
       const wasTransformedKlar = existing.status === 'klar';
       const today = getTodayLocal();
+      const todayIso = toIsoDate(today);
       const entry = {
         ...existing,
         status: newStatus,
-        updatedAt: toIsoDate(today)
+        updatedAt: todayIso
       };
 
       if (newStatus === 'klar') {
@@ -1590,6 +1751,33 @@
         entry.klarYear = wasTransformedKlar && existing.klarYear ? existing.klarYear : String(today.getFullYear()).slice(-2);
       } else {
         delete entry.klarYear;
+      }
+
+      if (isCurrentlyKlar) {
+        state.klarHistory = [
+          {
+            key,
+            origSerienr: origSerienr || '',
+            individ: displayIndivid,
+            artikel: rawRec ? (rawRec.artikel || '') : '',
+            prevStatus: currentEffectiveStatus,
+            prevKlarYear: existing.klarYear || '',
+            prevLabel,
+            wasImplicitCrystalKlar: isCrystal90526 && !hasExplicitExisting,
+            newStatus,
+            newLabel: nextLabel,
+            changedAt: todayIso
+          },
+          ...state.klarHistory.filter(h => h.key !== key)
+        ].slice(0, 100);
+        saveKlarHistory();
+      } else if (isKlarStatus(newStatus)) {
+        // Om man sätter tillbaka till Klar manuellt, rensa eventuell gammal historikpost för samma maskin
+        const nextHist = state.klarHistory.filter(h => h.key !== key);
+        if (nextHist.length !== state.klarHistory.length) {
+          state.klarHistory = nextHist;
+          saveKlarHistory();
+        }
       }
 
       state.tracking[key] = entry;
@@ -1600,7 +1788,7 @@
 
       if (typeof window.showToast === 'function') {
         if (isDeletedStatus(newStatus)) {
-          window.showToast(`Raderade ${key} från bevakningen (kan återställas via Licensstatus: Raderad).`);
+          window.showToast(`Raderade ${key} från bevakningen (kan återställas via Licensstatus: Raderad${isCurrentlyKlar ? ' eller Ändrade klara' : ''}).`);
         } else if (newStatus === 'klar' && !wasTransformedKlar) {
           if (origSerienr) {
             window.showToast(`Klarmarkerad: ${key} → ${entry.klarYear}${origSerienr} (art. ${RENEWAL_ARTICLE})`);
@@ -1609,6 +1797,8 @@
           }
         } else if (newStatus === 'klar_behall') {
           window.showToast(`Klarmarkerad med oförändrat individnr (${key}).`);
+        } else if (isCurrentlyKlar) {
+          window.showToast(`Ändrade status på ${displayIndivid} till ${nextLabel} (kan tas tillbaka via "Ändrade klara").`);
         } else if (wasTransformedKlar && newStatus !== 'klar') {
           window.showToast(`Återställde ursprungligt individnr och artikel för ${key}.`);
         }
@@ -1664,6 +1854,7 @@
       return {
         klarRecords: getPermanentKlarRawRecords(),
         tracking: state.tracking,
+        klarHistory: state.klarHistory,
         leadDays: state.leadDays,
         updatedAt: new Date().toISOString()
       };
@@ -1685,6 +1876,23 @@
         });
         state.tracking = mergedTracking;
         saveTracking();
+      }
+
+      if (Array.isArray(cloudData.klarHistory)) {
+        const byKey = new Map();
+        [...state.klarHistory, ...cloudData.klarHistory].forEach(h => {
+          if (!h || !h.key) return;
+          const prev = byKey.get(h.key);
+          if (!prev || (h.changedAt && (!prev.changedAt || h.changedAt >= prev.changedAt))) {
+            byKey.set(h.key, h);
+          }
+        });
+        const nextHist = Array.from(byKey.values()).slice(0, 100);
+        if (nextHist.length !== state.klarHistory.length) {
+          state.klarHistory = nextHist;
+          saveKlarHistory();
+          changed = true;
+        }
       }
 
       if (Number(cloudData.leadDays) > 0 && Number(cloudData.leadDays) !== state.leadDays) {
