@@ -41,7 +41,7 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   - **Klar (90526 + nytt ID)** – licensförlängning klar med omregistrering till artikel `90526` (`Licensförlängning Evondos`), nytt individnummer `<ÅÅ><Serienr>` och tomt serienummer. Hamnar i vyn *Klar*.  
   - **Klar (behåll ID) Lager 87** – licensförlängning klar utan att ändra `Individ`, `Artikel` eller `Serienr`. Manuellt klarmarkerade `83322`/`87613` hamnar i sitt eget vykort **Klar (behåll ID) Lager 87**, medan rader som redan har artikel `90526` i Crystal-filen automatiskt hamnar i vyn **Klar**.  
   - **Raderad** – maskin som manuellt tagits bort ur bevakningen. Döljs omedelbart från alla aktiva vyer, räknare och Excel-exporter (och stannar borta vid framtida Crystal-importer), men kan visas och återställas via filtret *Licensstatus: Raderad*.  
-  Båda Klar-vyerna kommer med i *Exportera klara* (som separata flikar) och kan ändras tillbaka när som helst.
+  Båda Klar-vyerna kommer med som egna flikar i *Exportera alla* och kan ändras tillbaka när som helst.
 
 - **Individstatus**  
   Maskinens driftstatus i Crystal-rapporten (t.ex. `Uthyrd`, `Individen finns på lager`, `Skrotad`).
