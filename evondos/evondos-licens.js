@@ -588,6 +588,25 @@
     return x.skrotningskod === scrapFilter;
   }
 
+  function matchesSearchQuery(x, q) {
+    if (!q) return true;
+    const hay = [
+      x.individ,
+      x.origIndivid,
+      x.artikel,
+      x.origArtikel,
+      x.benamning,
+      x.serienr,
+      x.origSerienr,
+      x.anskaffningsdatum,
+      x.dueDate,
+      x.individstatus,
+      x.skrotningskod,
+      x.note
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  }
+
   function getFiltered(all) {
     const q = state.searchQuery.trim().toLowerCase();
     const showDeletedOnly = state.workStatusFilter === 'raderad';
@@ -597,15 +616,18 @@
         if (!x.isDeleted) return false;
       } else {
         if (x.isDeleted) return false;
-        if (state.activeTab === 'overdue' && x.bucket !== 'overdue') return false;
-        if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
-        if (state.activeTab === 'uthyrd' && !x.isUthyrd) return false;
-        if (state.activeTab === 'lager' && !x.isOnLager) return false;
-        if (state.activeTab === 'other' && !x.isOtherStatus) return false;
-        if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
-        if (state.activeTab === 'klar_behall' && x.bucket !== 'klar_behall') return false;
-        // "Alla maskiner" visar endast fysiska maskiner (ej 90526), om man inte uttryckligen filtrerat på 90526 / Klar
-        if (state.activeTab === 'all' && x.bucket === 'klar' && state.artFilter !== RENEWAL_ARTICLE && state.workStatusFilter !== 'klar') return false;
+        // Vid aktiv sökning söker vi globalt över alla aktiva maskiner (inkl. Klar 90526 & Lager 87) så man alltid hittar maskinen
+        if (!q) {
+          if (state.activeTab === 'overdue' && x.bucket !== 'overdue') return false;
+          if (state.activeTab === 'soon' && x.bucket !== 'soon') return false;
+          if (state.activeTab === 'uthyrd' && !x.isUthyrd) return false;
+          if (state.activeTab === 'lager' && !x.isOnLager) return false;
+          if (state.activeTab === 'other' && !x.isOtherStatus) return false;
+          if (state.activeTab === 'klar' && x.bucket !== 'klar') return false;
+          if (state.activeTab === 'klar_behall' && x.bucket !== 'klar_behall') return false;
+          // "Alla maskiner" visar endast fysiska maskiner (ej 90526), om man inte uttryckligen filtrerat på 90526 / Klar
+          if (state.activeTab === 'all' && x.bucket === 'klar' && state.artFilter !== RENEWAL_ARTICLE && state.workStatusFilter !== 'klar') return false;
+        }
       }
 
       if (!matchesScrapFilter(x, state.scrapFilter)) return false;
@@ -614,23 +636,7 @@
       if (state.individStatusFilter !== 'all' && x.individstatus !== state.individStatusFilter) return false;
       if (state.workStatusFilter !== 'all' && x.workStatus !== state.workStatusFilter) return false;
 
-      if (q) {
-        const hay = [
-          x.individ,
-          x.origIndivid,
-          x.artikel,
-          x.origArtikel,
-          x.benamning,
-          x.serienr,
-          x.origSerienr,
-          x.anskaffningsdatum,
-          x.dueDate,
-          x.individstatus,
-          x.skrotningskod,
-          x.note
-        ].join(' ').toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (q && !matchesSearchQuery(x, q)) return false;
       return true;
     }).sort((a, b) => {
       // Sortera tidigast utgående licens överst
@@ -697,6 +703,9 @@
   function getViewMeta() {
     if (state.workStatusFilter === 'raderad') {
       return { title: 'Raderade maskiner', desc: 'Manuellt raderade rader (dolda från alla aktiva vyer och exporter). Ändra Licensstatus för att återställa.' };
+    }
+    if (state.searchQuery.trim()) {
+      return { title: `Sökresultat: "${state.searchQuery.trim()}"`, desc: 'Söker automatiskt över alla aktiva maskiner (inkl. Klar och Klar (behåll ID) Lager 87).' };
     }
     switch (state.activeTab) {
       case 'overdue':
@@ -804,6 +813,10 @@
 
     // Filtrera + sidindela
     const filtered = getFiltered(all);
+    const trimmedQ = state.searchQuery.trim().toLowerCase();
+    const deletedSearchMatches = (trimmedQ && !filtered.length && state.workStatusFilter !== 'raderad')
+      ? all.filter(x => x.isDeleted && matchesSearchQuery(x, trimmedQ)).length
+      : 0;
     const totalRestvarde = filtered.reduce((sum, x) => sum + (x.restvarde || 0), 0);
     const activeBadges = getActiveFilterBadges();
     const viewMeta = getViewMeta();
@@ -1276,6 +1289,14 @@
                 <tr>
                   <td colspan="10" class="py-10 text-center space-y-2.5 text-slate-500 dark:text-slate-400">
                     <div>Inga maskiner i vyn <strong>${esc(viewMeta.title)}</strong>${activeBadges.length ? ' med dina aktiva filter.' : '.'}</div>
+                    ${deletedSearchMatches > 0 ? `
+                      <div>
+                        <button type="button" onclick="window.portalEvondosLicens.setWorkStatusFilter('raderad')"
+                          class="h-8 px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-500/40 text-xs font-bold transition">
+                          🗑️ Hittades bland Raderade (${deletedSearchMatches} st) – klicka för att visa
+                        </button>
+                      </div>
+                    ` : ''}
                     ${activeBadges.length ? `
                       <button type="button" onclick="window.portalEvondosLicens.clearAllFilters()"
                         class="h-8 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition">
