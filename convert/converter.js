@@ -189,65 +189,126 @@
     return tesseractLoadPromise;
   }
 
+  async function renderPdfPageToCanvas(page, scale, extraRotationDeg = 0) {
+    const rotation = ((page.rotate || 0) + extraRotationDeg + 360) % 360;
+    const viewport = page.getViewport({ scale, rotation });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    return { canvas, viewport };
+  }
+
+  function scoreOcrData(data) {
+    const words = Array.isArray(data?.words) ? data.words : [];
+    const goodWords = words.filter(w => {
+      const txt = String(w.text || '').trim();
+      return /[A-Za-z0-9ÅÄÖåäö]{2,}/.test(txt) && (w.confidence || 0) >= 45;
+    }).length;
+    const conf = Number(data?.confidence) || 0;
+    return { conf, goodWords, score: conf + Math.min(goodWords, 80) * 0.6 };
+  }
+
+  function ocrDataToStructuredRows(data, viewport, scale) {
+    const words = Array.isArray(data?.words) && data.words.length ? data.words : [];
+    const rawItems = words
+      .map(w => {
+        const text = String(w.text || '').replace(/\s+/g, ' ').trim();
+        const b = w.bbox || {};
+        const x = (b.x0 || 0) / scale;
+        const y = (viewport.height - (b.y0 || 0)) / scale;
+        const width = Math.max(1, ((b.x1 || 0) - (b.x0 || 0)) / scale);
+        const height = Math.max(6, ((b.y1 || 0) - (b.y0 || 0)) / scale);
+        const conf = Number(w.confidence) || 0;
+        return { text, x, y, w: width, h: height, conf };
+      })
+      .filter(it => {
+        if (!it.text) return false;
+        // Filtrera bort ensamma tabellram-artefakter (|, [, ], _, =) med låg OCR-säkerhet
+        if (/^[|\[\]_=\-–—~`'"\\\/]+$/.test(it.text) && it.conf < 75) return false;
+        return true;
+      });
+
+    let structuredRows = clusterRawItemsIntoRows(rawItems, 16);
+
+    // Reserv om words saknades men ren text hittades
+    if (!structuredRows.length && data?.text) {
+      structuredRows = String(data.text)
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => line.split(/\s{2,}|\t+/).map(c => c.trim()).filter(Boolean));
+    }
+    return structuredRows;
+  }
+
   async function extractPdfPagesWithOcr(pdf, onProgress) {
     if (typeof onProgress === 'function') {
       onProgress('Skannad bild-PDF upptäckt – laddar lokal OCR-motor (Tesseract.js)...');
     }
     const Tesseract = await loadTesseractScript();
     let currentPage = 1;
+    let progressPrefix = '';
     const worker = await Tesseract.createWorker('swe+eng', 1, {
       logger: m => {
         if (typeof onProgress === 'function' && m && m.status === 'recognizing text') {
           const pct = Math.round((m.progress || 0) * 100);
-          onProgress(`Skannad PDF – läser text lokalt med OCR (sida ${currentPage} av ${pdf.numPages}, ${pct} %)...`);
+          onProgress(`${progressPrefix || `Skannad PDF – läser text lokalt med OCR (sida ${currentPage} av ${pdf.numPages})`} (${pct} %)...`);
         }
       }
     });
 
     const pages = [];
-    const scale = 2.0;
+    const scale = 2.5;
+    let detectedRotation = 0;
 
     try {
       for (let p = 1; p <= pdf.numPages; p++) {
         currentPage = p;
-        if (typeof onProgress === 'function') {
-          onProgress(`Skannad PDF – förbereder sida ${p} av ${pdf.numPages} för lokal OCR...`);
-        }
         const page = await pdf.getPage(p);
-        const viewport = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await page.render({ canvasContext: ctx, viewport }).promise;
+        let bestData = null;
+        let bestViewport = null;
 
-        const { data } = await worker.recognize(canvas);
-        const words = Array.isArray(data?.words) && data.words.length ? data.words : [];
-        let rawItems = words
-          .map(w => {
-            const text = String(w.text || '').replace(/\s+/g, ' ').trim();
-            const b = w.bbox || {};
-            const x = (b.x0 || 0) / scale;
-            const y = (viewport.height - (b.y0 || 0)) / scale;
-            const width = Math.max(1, ((b.x1 || 0) - (b.x0 || 0)) / scale);
-            const height = Math.max(6, ((b.y1 || 0) - (b.y0 || 0)) / scale);
-            return { text, x, y, w: width, h: height };
-          })
-          .filter(it => it.text !== '');
+        if (p === 1) {
+          progressPrefix = `Skannad PDF – läser sida 1 av ${pdf.numPages} med lokal OCR`;
+          const base = await renderPdfPageToCanvas(page, scale, 0);
+          const baseRes = await worker.recognize(base.canvas);
+          let bestScore = scoreOcrData(baseRes.data);
+          bestData = baseRes.data;
+          bestViewport = base.viewport;
+          detectedRotation = 0;
 
-        let structuredRows = clusterRawItemsIntoRows(rawItems, 18);
-
-        // Reserv om words saknades men ren text hittades
-        if (!structuredRows.length && data?.text) {
-          structuredRows = String(data.text)
-            .split(/\r?\n/)
-            .map(line => line.trim())
-            .filter(Boolean)
-            .map(line => line.split(/\s{2,}|\t+/).map(c => c.trim()).filter(Boolean));
+          // Om texten ligger på högkant / upp-och-ner (låg säkerhet vid 0°), testa automatiskt +90°, +270°, +180°
+          if (bestScore.conf < 68 || bestScore.goodWords < 10) {
+            const candidates = [90, 270, 180];
+            for (const deg of candidates) {
+              progressPrefix = `Skannad PDF – testar sidrotation ${deg}° på sida 1`;
+              const cand = await renderPdfPageToCanvas(page, scale, deg);
+              const candRes = await worker.recognize(cand.canvas);
+              const candScore = scoreOcrData(candRes.data);
+              if (candScore.score > bestScore.score) {
+                bestScore = candScore;
+                bestData = candRes.data;
+                bestViewport = cand.viewport;
+                detectedRotation = deg;
+              }
+              if (bestScore.conf >= 75 && bestScore.goodWords >= 15) {
+                break;
+              }
+            }
+          }
+        } else {
+          progressPrefix = `Skannad PDF – läser sida ${p} av ${pdf.numPages} med lokal OCR${detectedRotation ? ` (roterad ${detectedRotation}°)` : ''}`;
+          const rendered = await renderPdfPageToCanvas(page, scale, detectedRotation);
+          const res = await worker.recognize(rendered.canvas);
+          bestData = res.data;
+          bestViewport = rendered.viewport;
         }
 
+        const structuredRows = ocrDataToStructuredRows(bestData, bestViewport, scale);
         if (structuredRows.length) {
           pages.push({ pageNum: p, rows: structuredRows });
         }
@@ -256,7 +317,7 @@
       await worker.terminate();
     }
 
-    return pages;
+    return { pages, detectedRotation };
   }
 
   async function extractPdfStructuredPages(arrayBuffer, onProgress) {
@@ -291,12 +352,12 @@
     }
 
     if (pages.length) {
-      return { pages, usedOcr: false };
+      return { pages, usedOcr: false, detectedRotation: 0 };
     }
 
-    // Ingen text hittades i textlagret -> kör lokal OCR på skannade PDF-sidor
-    const ocrPages = await extractPdfPagesWithOcr(pdf, onProgress);
-    return { pages: ocrPages, usedOcr: true };
+    // Ingen text hittades i textlagret -> kör lokal OCR med automatisk rotationsdetektering
+    const { pages: ocrPages, detectedRotation } = await extractPdfPagesWithOcr(pdf, onProgress);
+    return { pages: ocrPages, usedOcr: true, detectedRotation };
   }
 
   function compactEmptyColumns(aoa) {
@@ -430,16 +491,16 @@
       convertState.arrayBuffer = buffer;
 
       if (fileType === 'pdf') {
-        const { pages, usedOcr } = await extractPdfStructuredPages(buffer, msg => setStatus(msg, false));
+        const { pages, usedOcr, detectedRotation } = await extractPdfStructuredPages(buffer, msg => setStatus(msg, false));
         convertState.pdfPages = pages;
         const allRows = compactEmptyColumns(convertState.pdfPages.flatMap(p => p.rows));
         convertState.previewRows = allRows;
         initColumnSelection(allRows);
-        convertState.previewTitle = `${convertState.pdfPages.length} sida/sidor • ${allRows.length} rader${usedOcr ? ' • OCR (skannad PDF)' : ''}`;
+        convertState.previewTitle = `${convertState.pdfPages.length} sida/sidor • ${allRows.length} rader${usedOcr ? ` • OCR${detectedRotation ? ` (auto-roterad ${detectedRotation}°)` : ''}` : ''}`;
         if (!allRows.length) {
           setStatus('Kunde inte hitta någon läsbar text i PDF:en (inte ens med lokal OCR).', true);
         } else if (usedOcr) {
-          setStatus('Skannad bild-PDF avläst lokalt med OCR – kontrollera gärna siffrorna i förhandsvisningen innan du exporterar.', false);
+          setStatus(`Skannad bild-PDF avläst lokalt med OCR${detectedRotation ? ` (roterad ${detectedRotation}° automatiskt)` : ''} – kontrollera gärna siffrorna i förhandsvisningen innan du exporterar.`, false);
         } else {
           setStatus('');
         }
