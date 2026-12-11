@@ -1,16 +1,16 @@
-# ADR 0006: 2-årsbevakning, enbart fysiska maskiner i Alla maskiner och skydd vid statusbyte på Klar
+# ADR 0006: 3-årsbevakning, enbart fysiska maskiner i Alla maskiner och skydd vid statusbyte på Klar
 
 - **Status:** Antagen
 - **Datum:** 2026-12-11
 
 ## Kontext
-1. Licensplaneringen för Evondos ska gälla **2 år** efter anskaffningsdatum (tidigare felaktigt satt till 3 år).
+1. Licensplaneringen för Evondos följer Crystal-rapportens **3 års avskrivning** (`Anskaffningsdatum + 3 år`).
 2. Artikel `90526` (*Licensförlängning Evondos*) är inte en fysisk maskin utan en licensförlängning, och rader med skrotningskoden `Byte av artikelnummer` är historiska spår vars serienummer redan finns på en annan individ. Båda skapade missvisande totalsiffror i *Alla maskiner* och *Skrotad / Övriga*.
 3. När användaren tidigare raderade `90526`-rader på en annan dator blockerade den sparade `raderad`-spärren att de kom tillbaka när en ny Crystal-fil importerades.
 4. Användaren vill kunna ändra status på en klarmarkerad maskin, men alltid få en tydlig varning först samt en enkel väg att ta tillbaka en ändrad Klar-rad vid behov.
 
 ## Beslut
-1. **2-årsgräns i hela modulen:** All beräkning (`Anskaffningsdatum + 2 år`), korttitlar (*Passerat 2 år*), kolumner (*2-årsstatus*, *Anskaffning → 2 år*, *2-årsmånad*) och Excel-exporter använder 2 år.
+1. **3-årsgräns i hela modulen:** All beräkning (`Anskaffningsdatum + 3 år`), korttitlar (*Passerat 3 år*), kolumner (*3-årsstatus*, *Anskaffning → 3 år*, *3-årsmånad*) och Excel-exporter använder 3 år.
 2. **Fysiska maskiner vs icke-fysiska rader:**
    - Skrotningskoden `Byte av artikelnummer` rensas bort automatiskt redan vid Crystal-import och visas aldrig i *Skrotad / Övriga* eller *Alla maskiner*.
    - Artikel `90526` (samt manuellt omvandlade `Klar (90526 + nytt ID)`) exkluderas ur *Alla maskiner* och bor enbart i kortet **Klar**. Därmed gäller alltid exakt: `Uthyrd` + `På lager` + `Skrotad / Övriga` + `Klar (behåll ID) Lager 87` = **`Alla maskiner`**.

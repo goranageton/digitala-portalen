@@ -25,7 +25,7 @@
     return id === 'raderad';
   }
 
-  const LICENSE_YEARS = 2;
+  const LICENSE_YEARS = 3;
   const RENEWAL_ARTICLE = '90526';
   const RENEWAL_BENAMNING = 'Licensförlängning Evondos';
   const LAGER_INDIVID_STATUS = 'individen finns på lager';
@@ -700,9 +700,9 @@
     }
     switch (state.activeTab) {
       case 'overdue':
-        return { title: 'Passerat 2 år', desc: 'Fysiska maskiner vars 2-årsgräns har passerats och som inte är markerade som Klar.' };
+        return { title: 'Passerat 3 år', desc: 'Fysiska maskiner vars 3-årsgräns har passerats och som inte är markerade som Klar.' };
       case 'soon':
-        return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Fysiska maskiner som når 2-årsgränsen inom vald framförhållning.' };
+        return { title: `Snart dags (inom ${state.leadDays} dgr)`, desc: 'Fysiska maskiner som når 3-årsgränsen inom vald framförhållning.' };
       case 'uthyrd':
         return { title: 'Uthyrd', desc: 'Ej klarmarkerade maskiner med individstatus "Uthyrd" (exkl. 90526 och Klar).' };
       case 'lager':
@@ -736,7 +736,7 @@
               </div>
               <div>
                 <h2 class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">Evondos Licens</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Licensplanering – ladda upp din Crystal-rapport (.xlsx/.xls) för 2-årsbevakning, 90526-avstämning och ren Excel-export.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Licensplanering – ladda upp din Crystal-rapport (.xlsx/.xls) för 3-årsbevakning, 90526-avstämning och ren Excel-export.</p>
               </div>
             </div>
           </div>
@@ -748,7 +748,7 @@
             </div>
             <div class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">Dra och släpp din Crystal-fil här, eller klicka för att välja</div>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto">
-              Rensar automatiskt bort tomrader, sidrubriker och Byte av artikelnummer, beräknar 2-årsdatum för alla fysiska maskiner (83322 &amp; 87613) samt flyttar 90526 automatiskt till Klar.
+              Rensar automatiskt bort tomrader, sidrubriker och Byte av artikelnummer, beräknar 3-årsdatum för alla fysiska maskiner (83322 &amp; 87613) samt flyttar 90526 automatiskt till Klar.
             </p>
             <div class="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button type="button" onclick="document.getElementById('ev-file-input').click()"
@@ -831,7 +831,7 @@
       {
         id: 'overdue',
         icon: '🔴',
-        title: 'Passerat 2 år',
+        title: 'Passerat 3 år',
         count: cntOverdue,
         sub: 'Förläng nu',
         activeCls: 'border-rose-500 bg-rose-500/15 ring-1 ring-rose-500/40',
@@ -1051,7 +1051,7 @@
             <div class="rounded-xl bg-white/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span class="font-semibold text-slate-600 dark:text-slate-300">
-                  Klicka på en månad för att direkt visa alla fysiska maskiner med 2-årsgräns den månaden:
+                  Klicka på en månad för att direkt visa alla fysiska maskiner med 3-årsgräns den månaden:
                 </span>
                 ${state.monthFilter ? `
                   <button type="button" onclick="window.portalEvondosLicens.setMonthFilter('')" class="text-xs font-bold text-rose-400 hover:text-rose-300 transition">
@@ -1131,7 +1131,7 @@
             </label>
 
             <label class="block">
-              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">2-årsmånad</span>
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">3-årsmånad</span>
               <select onchange="window.portalEvondosLicens.setMonthDropdown(this.value)"
                 class="w-full h-8 px-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 font-mono">
                 <option value="" ${!state.monthFilter ? 'selected' : ''}>Alla månader</option>
@@ -1186,12 +1186,12 @@
           <table class="w-full text-xs text-left border-collapse">
             <thead class="bg-slate-100 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               <tr>
-                <th class="py-2.5 px-3 whitespace-nowrap">2-årsstatus</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">3-årsstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Licensstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Individ</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Artikel</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Serienr</th>
-                <th class="py-2.5 px-3 whitespace-nowrap">Anskaffning → 2 år</th>
+                <th class="py-2.5 px-3 whitespace-nowrap">Anskaffning → 3 år</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Individstatus</th>
                 <th class="py-2.5 px-3 whitespace-nowrap">Skrotningskod</th>
                 <th class="py-2.5 px-3 whitespace-nowrap text-right">Restvärde</th>
@@ -1411,7 +1411,7 @@
 
   function buildExportSheets(all, leadDays) {
     const headers = [
-      '2-årsstatus',
+      '3-årsstatus',
       'Licensstatus',
       'Individ',
       'F.d. individnr',
@@ -1419,7 +1419,7 @@
       'Artikel benämning',
       'Serienr',
       'Anskaffningsdatum',
-      '2-årsdatum',
+      '3-årsdatum',
       'Dagar kvar',
       'Individstatus',
       'Skrotningskod',
@@ -1429,7 +1429,7 @@
     ];
 
     const toRow = x => [
-      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID) Lager 87' : x.bucket === 'overdue' ? 'Passerat 2 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
+      x.bucket === 'klar' ? 'Klar (90526)' : x.bucket === 'klar_behall' ? 'Klar (behåll ID) Lager 87' : x.bucket === 'overdue' ? 'Passerat 3 år' : x.bucket === 'soon' ? 'Snart dags' : 'OK',
       getWorkStatusDef(x.workStatus).label,
       x.individ,
       x.isRenewed && x.origIndivid && x.origIndivid !== x.individ ? x.origIndivid : '',
@@ -1460,7 +1460,7 @@
     const scrap = physical.filter(x => x.hasScrapCode);
 
     const sheets = [];
-    if (overdue.length) sheets.push({ name: 'Passerat 2 år', headers, rows: overdue.map(toRow), colWidths });
+    if (overdue.length) sheets.push({ name: 'Passerat 3 år', headers, rows: overdue.map(toRow), colWidths });
     if (soon.length) sheets.push({ name: `Snart dags (${leadDays} dgr)`, headers, rows: soon.map(toRow), colWidths });
     if (uthyrd.length) sheets.push({ name: 'Uthyrd', headers, rows: uthyrd.map(toRow), colWidths });
     if (lager.length) sheets.push({ name: 'På lager', headers, rows: lager.map(toRow), colWidths });
