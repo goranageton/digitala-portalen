@@ -1340,8 +1340,12 @@
       if (uiState.filterStatus !== 'all' && c.status !== uiState.filterStatus) return false;
       if (uiState.filterArticle !== 'ALL' && (c.artikel || '') !== uiState.filterArticle) return false;
       if (!q) return true;
-      return [c.oldIndivid, c.newIndivid, c.oldSerial, c.newSerial, c.artikel, c.benamning, c.note]
-        .some(f => String(f || '').toLowerCase().includes(q));
+      const fields = [c.oldIndivid, c.newIndivid, c.oldSerial, c.newSerial, c.artikel, c.benamning, c.note];
+      if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+        return window.portalLiveFilter.matches(fields, q);
+      }
+      const hay = fields.map(f => String(f || '')).join(' ').toLowerCase();
+      return q.split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
     });
     if (uiState.filterStatus === 'received' || uiState.filterStatus === 'replaced') {
       return [...filtered].sort(compareByRmaOrder);
@@ -1671,10 +1675,11 @@
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                 <input
                   type="text"
+                  data-live-search="1"
                   value="${escapeHtml(uiState.searchQuery)}"
                   oninput="window.portalGaranti.setSearchQuery(this.value)"
                   placeholder="Sök..."
-                  class="h-9 pl-8 pr-3 w-40 sm:w-52 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  class="h-9 pl-8 pr-7 w-40 sm:w-52 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
             </div>

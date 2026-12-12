@@ -594,8 +594,9 @@
   }
 
   function matchesSearchQuery(x, q) {
-    if (!q) return true;
-    const hay = [
+    const trimmed = String(q || '').trim().toLowerCase();
+    if (!trimmed) return true;
+    const fields = [
       x.individ,
       x.origIndivid,
       x.artikel,
@@ -608,8 +609,12 @@
       x.individstatus,
       x.skrotningskod,
       x.note
-    ].join(' ').toLowerCase();
-    return hay.includes(q);
+    ];
+    if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+      return window.portalLiveFilter.matches(fields, trimmed);
+    }
+    const hay = fields.join(' ').toLowerCase();
+    return trimmed.split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
   }
 
   function getFiltered(all) {
@@ -2148,14 +2153,25 @@
     },
 
     setSearch(val) {
-      state.searchQuery = val;
+      const prevInp = document.getElementById('ev-search-input');
+      const hadFocus = document.activeElement === prevInp;
+      const selStart = prevInp && typeof prevInp.selectionStart === 'number' ? prevInp.selectionStart : null;
+      const selEnd = prevInp && typeof prevInp.selectionEnd === 'number' ? prevInp.selectionEnd : null;
+
+      state.searchQuery = String(val ?? '');
       state.currentPage = 1;
       render();
-      if (val) {
-        const inp = document.getElementById('ev-search-input');
-        if (inp) {
+
+      const inp = document.getElementById('ev-search-input');
+      if (inp) {
+        if (window.portalLiveFilter && typeof window.portalLiveFilter.enhanceInput === 'function') {
+          window.portalLiveFilter.enhanceInput(inp);
+        }
+        if (hadFocus || state.searchQuery) {
           inp.focus();
-          inp.setSelectionRange(inp.value.length, inp.value.length);
+          const posStart = selStart !== null ? Math.min(selStart, inp.value.length) : inp.value.length;
+          const posEnd = selEnd !== null ? Math.min(selEnd, inp.value.length) : posStart;
+          try { inp.setSelectionRange(posStart, posEnd); } catch (e) {}
         }
       }
     },

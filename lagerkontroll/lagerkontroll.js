@@ -927,9 +927,16 @@
     } else if (state.step === 2 && state.parseResult) {
       const groups = getArticleGroups();
       const q = state.step2Search.trim().toLowerCase();
+      const matchLive = function (fields, query) {
+        if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+          return window.portalLiveFilter.matches(fields, query);
+        }
+        const hay = fields.map(function (v) { return String(v || ''); }).join(' ').toLowerCase();
+        return query.split(/\s+/).filter(Boolean).every(function (tok) { return hay.includes(tok); });
+      };
       const filteredGroups = q
         ? groups.filter(function (g) {
-            return g.benamning.toLowerCase().includes(q) || g.artikel.toLowerCase().includes(q);
+            return matchLive([g.benamning, g.artikel], q);
           })
         : groups;
 
@@ -1020,27 +1027,28 @@
       }
 
       const q = state.tableSearch.trim().toLowerCase();
+      const matchLive3 = function (fields, query) {
+        if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+          return window.portalLiveFilter.matches(fields, query);
+        }
+        const hay = fields.map(function (v) { return String(v || ''); }).join(' ').toLowerCase();
+        return query.split(/\s+/).filter(Boolean).every(function (tok) { return hay.includes(tok); });
+      };
       if (q) {
         filteredItems = filteredItems.filter(function (i) {
-          return (
-            i.individ.toLowerCase().includes(q) ||
-            i.benamning.toLowerCase().includes(q) ||
-            i.serienummer.toLowerCase().includes(q) ||
-            i.artikel.toLowerCase().includes(q)
-          );
+          return matchLive3([i.individ, i.benamning, i.serienummer, i.artikel], q);
         });
       }
 
       const filteredDiscrepancies = q
         ? state.discrepancies.filter(function (d) {
-            return (
-              d.scannedCode.toLowerCase().includes(q) ||
-              (d.matchedOutItem &&
-                (d.matchedOutItem.benamning.toLowerCase().includes(q) ||
-                  d.matchedOutItem.artikel.toLowerCase().includes(q) ||
-                  d.matchedOutItem.individ.toLowerCase().includes(q) ||
-                  d.matchedOutItem.serienummer.toLowerCase().includes(q)))
-            );
+            return matchLive3([
+              d.scannedCode,
+              d.matchedOutItem && d.matchedOutItem.benamning,
+              d.matchedOutItem && d.matchedOutItem.artikel,
+              d.matchedOutItem && d.matchedOutItem.individ,
+              d.matchedOutItem && d.matchedOutItem.serienummer
+            ], q);
           })
         : state.discrepancies;
 
