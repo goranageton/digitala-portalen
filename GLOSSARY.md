@@ -16,7 +16,7 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
   Artikelnummer i Crystal-rapporten och vid licensförlängning.  
   - `83322`: Läkemedelsautomat Evondos E300 med administrationstjänst (fysisk maskin).  
   - `87613`: Läkemedelsautomat Evondos Anna med administrationstjänst (fysisk maskin).  
-  - `90526`: **Licensförlängning Evondos** – *ej en fysisk maskin* utan en licensförlängning. Räknas **inte** in i *Alla maskiner*, utan bor enbart i kortet **Klar**. Rader med `90526` i en ny Crystal-fil flyttas alltid automatiskt till **Klar** (även om de tidigare råkat raderas).
+  - `90526`: **Licensförlängning Evondos** – *ej en fysisk maskin* utan en **1-årig** licensförlängning (`Anskaffningsdatum + 1 år`). Räknas **inte** in i *Alla maskiner*, utan bor enbart i kortet **Klar**. Rader med `90526` i en ny Crystal-fil flyttas alltid automatiskt till **Klar** med status `Klar (90526 + nytt ID)` och bibehållet `<ÅÅ><Serienr>` (även om de tidigare råkat raderas).
 
 - **90526-avstämning (100 % serienr-matchning)**  
   Automatisk dubblettrensning vid import av Crystal-rapport: om filen innehåller en `90526`-rad vars individnummer består av exakt 2-siffrigt år följt av en äldre `83322`/`87613`-rads exakta serienummer (t.ex. `26PP018995` ↔ `PP018995`), eller har identiskt serienummer, rensas den äldre raden automatiskt bort så att redan förlängda maskiner inte ligger kvar under *Passerat 3 år* eller *Snart dags*.
@@ -30,8 +30,8 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
 - **Anskaffningsdatum**  
   Datum då automaten anskaffades enligt Crystal-rapporten. Utgör basen för 3-årsberäkningen.
 
-- **3-årsdatum**  
-  Exakt tre år efter anskaffningsdatumet (`Anskaffningsdatum + 3 år`). När detta datum närmar sig eller passeras behöver maskinens licens förlängas.
+- **3-årsdatum / 1-årsdatum**  
+  För fysiska maskiner (`83322` / `87613`) gäller exakt tre år efter anskaffningsdatumet (`Anskaffningsdatum + 3 år`). För licensförlängningsartikeln `90526` i kortet *Klar* gäller **1 år** (`Anskaffningsdatum + 1 år`).
 
 - **Framförhållning**  
   Valbart antal dagar före 3-årsdatumet (t.ex. `14`, `30`, `60`, `90`, `180` dagar eller eget dagtal) då en maskin klassas som **Snart dags** så att förlängning kan planeras i god tid.

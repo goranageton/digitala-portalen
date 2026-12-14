@@ -5177,7 +5177,12 @@
       if (!cloudPayload || typeof cloudPayload !== 'object') return;
       ensureInventoryStruct();
       state.inventory.evondosLicens = cloudPayload;
-      syncInventoryToSupabase(false);
+      syncInventoryToSupabase(true);
+    };
+
+    window.getEvondosLicensCloudSnapshot = function () {
+      ensureInventoryStruct();
+      return state.inventory.evondosLicens || null;
     };
 
     function normalizeCode(val) {
