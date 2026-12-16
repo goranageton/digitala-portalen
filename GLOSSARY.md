@@ -73,3 +73,12 @@ Denna ordlista definierar domänbegrepp för portalen, med särskilt fokus på *
 
 - **Klarmarkerad rekondrad**  
   En enskild artikelrad eller ett helt planerat datum som markerats som färdigrekondat. Klarmarkerade rader försvinner direkt ur den aktiva pivottabellen och dess KPI-summor, men sparas per datum och artikelnummer (så de stannar borta vid nya Excel-importer) och kan visas eller återställas via knappen *Klara*.
+
+## Lagerkontroll & Excel-jämförelse (`lagerkontroll/lagerkontroll.js`)
+- **Jämför två Excel-filer (`COMPARE`-läge)**  
+  Läge i Lagerkontroll som låter användaren läsa in två oberoende Excel-filer (**Fil A** och **Fil B**) med olika antal rader och olika kolumnordning, och matcha dem mot varandra via `Auto (Individnr → Serienummer)`, `Endast Individnummer` eller `Endast Serienummer`.
+- **Jämförelseutfall (`MATCH`, `ONLY_A`, `ONLY_B`, `FIELD_DIFF`)**  
+  - `Matchar` (`MATCH`): Posten finns i båda filerna och stämmer överens i jämförda fält.  
+  - `Endast i Fil A` (`ONLY_A`): Posten finns i Fil A men saknas i Fil B.  
+  - `Endast i Fil B` (`ONLY_B`): Posten finns i Fil B men saknas i Fil A.  
+  - `Fältavvikelse` (`FIELD_DIFF`): Posten finns i båda filerna men `Artikel`, `Serienr` eller `Status` skiljer sig åt, eller så finns dubbletter i någon av filerna.

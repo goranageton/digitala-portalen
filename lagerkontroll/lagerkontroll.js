@@ -467,6 +467,7 @@
 
   // --- 5. Application State ---
   const state = {
+    mode: 'INVENTORY', // 'INVENTORY' | 'COMPARE'
     step: 1,
     rawWorkbook: null,
     parseResult: null,
@@ -485,8 +486,390 @@
     scanInputValue: '',
     batchModalOpen: false,
     batchInputText: '',
-    batchIncludeDiscrepancies: true
+    batchIncludeDiscrepancies: true,
+    compare: {
+      fileA: null,
+      fileB: null,
+      matchKey: 'AUTO', // 'AUTO' | 'INDIVID' | 'SERIENUMMER'
+      result: null,
+      activeFilter: 'ALL', // 'ALL' | 'DEVIATIONS' | 'ONLY_A' | 'ONLY_B' | 'FIELD_DIFF' | 'MATCH'
+      search: '',
+      currentPage: 1,
+      isLoadingA: false,
+      isLoadingB: false,
+      error: null
+    }
   };
+
+  // --- 5b. Two-Excel Comparison Engine ---
+  function cleanCompareToken(val) {
+    const s = cleanCellValue(val);
+    return (!s || s === '-') ? '' : s;
+  }
+
+  function hasPopulatedField(items, field) {
+    return items.some(function (it) { return Boolean(cleanCompareToken(it[field])); });
+  }
+
+  function buildCompareKey(item, matchKey, side) {
+    const ind = cleanCompareToken(item.individ);
+    const ser = cleanCompareToken(item.serienummer);
+    if (matchKey === 'INDIVID') {
+      if (ind) return { key: ind.toLowerCase(), label: ind, source: 'Individ' };
+      return { key: '__missing_' + side + '_' + item.rowNumber, label: '(Saknar individ, rad ' + item.rowNumber + ')', source: 'Saknas', missingKey: true };
+    }
+    if (matchKey === 'SERIENUMMER') {
+      if (ser) return { key: ser.toLowerCase(), label: ser, source: 'Serienummer' };
+      return { key: '__missing_' + side + '_' + item.rowNumber, label: '(Saknar serienr, rad ' + item.rowNumber + ')', source: 'Saknas', missingKey: true };
+    }
+    // AUTO: Individ först, annars Serienummer
+    if (ind) return { key: ind.toLowerCase(), label: ind, source: 'Individ' };
+    if (ser) return { key: ser.toLowerCase(), label: ser, source: 'Serienummer' };
+    return { key: '__missing_' + side + '_' + item.rowNumber, label: '(Saknar ID/Serienr, rad ' + item.rowNumber + ')', source: 'Saknas', missingKey: true };
+  }
+
+  function compareExcelDatasets(fileA, fileB, matchKey) {
+    if (!fileA || !fileB) return null;
+    const modeKey = matchKey || 'AUTO';
+    const itemsA = fileA.items || [];
+    const itemsB = fileB.items || [];
+
+    const checkArtikel = hasPopulatedField(itemsA, 'artikel') && hasPopulatedField(itemsB, 'artikel');
+    const checkSerienr = modeKey !== 'SERIENUMMER' && hasPopulatedField(itemsA, 'serienummer') && hasPopulatedField(itemsB, 'serienummer');
+    const checkStatus = hasPopulatedField(itemsA, 'originalStatus') && hasPopulatedField(itemsB, 'originalStatus');
+
+    const mapA = new Map();
+    itemsA.forEach(function (item) {
+      const info = buildCompareKey(item, modeKey, 'A');
+      if (!mapA.has(info.key)) {
+        mapA.set(info.key, { info: info, rows: [item] });
+      } else {
+        mapA.get(info.key).rows.push(item);
+      }
+    });
+
+    const mapB = new Map();
+    itemsB.forEach(function (item) {
+      const info = buildCompareKey(item, modeKey, 'B');
+      if (!mapB.has(info.key)) {
+        mapB.set(info.key, { info: info, rows: [item] });
+      } else {
+        mapB.get(info.key).rows.push(item);
+      }
+    });
+
+    // In AUTO mode, if an entry in A wasn't matched by its Individ key, try matching its Serienummer against unmatched B entries
+    const pairedBKeys = new Set();
+    const pairs = [];
+
+    mapA.forEach(function (entryA, keyA) {
+      let entryB = mapB.get(keyA);
+      let matchedKeyB = entryB ? keyA : null;
+
+      if (!entryB && modeKey === 'AUTO' && !entryA.info.missingKey) {
+        const serA = cleanCompareToken(entryA.rows[0].serienummer).toLowerCase();
+        if (serA && mapB.has(serA) && !pairedBKeys.has(serA)) {
+          entryB = mapB.get(serA);
+          matchedKeyB = serA;
+        } else {
+          // Also check if any unmatched B row has matching serienummer
+          mapB.forEach(function (candB, keyB) {
+            if (entryB || pairedBKeys.has(keyB) || candB.info.missingKey) return;
+            const serB = cleanCompareToken(candB.rows[0].serienummer).toLowerCase();
+            if (serA && serB && serA === serB) {
+              entryB = candB;
+              matchedKeyB = keyB;
+            }
+          });
+        }
+      }
+
+      if (matchedKeyB) {
+        pairedBKeys.add(matchedKeyB);
+      }
+      pairs.push({ entryA: entryA, entryB: entryB || null });
+    });
+
+    mapB.forEach(function (entryB, keyB) {
+      if (!pairedBKeys.has(keyB)) {
+        pairs.push({ entryA: null, entryB: entryB });
+      }
+    });
+
+    const records = pairs.map(function (pair, idx) {
+      const aRows = pair.entryA ? pair.entryA.rows : [];
+      const bRows = pair.entryB ? pair.entryB.rows : [];
+      const itemA = aRows[0] || null;
+      const itemB = bRows[0] || null;
+      const dupA = aRows.length > 1 ? aRows.length : 0;
+      const dupB = bRows.length > 1 ? bRows.length : 0;
+
+      const keyLabel = (pair.entryA && pair.entryA.info.label) || (pair.entryB && pair.entryB.info.label) || '-';
+      const keySource = (pair.entryA && pair.entryA.info.source) || (pair.entryB && pair.entryB.info.source) || '-';
+
+      if (itemA && !itemB) {
+        return {
+          id: 'cmp-' + idx,
+          status: 'ONLY_A',
+          statusLabel: 'Endast i Fil A',
+          keyLabel: keyLabel,
+          keySource: keySource,
+          benamning: itemA.benamning || '-',
+          itemA: itemA,
+          itemB: null,
+          dupA: dupA,
+          dupB: 0,
+          diffs: [],
+          detail: pair.entryA.info.missingKey
+            ? 'Saknar Individ/Serienummer (rad ' + itemA.rowNumber + ' i Fil A)'
+            : 'Saknas i Fil B' + (dupA ? ' · Dubblett i Fil A (' + dupA + ' rader)' : '')
+        };
+      }
+
+      if (!itemA && itemB) {
+        return {
+          id: 'cmp-' + idx,
+          status: 'ONLY_B',
+          statusLabel: 'Endast i Fil B',
+          keyLabel: keyLabel,
+          keySource: keySource,
+          benamning: itemB.benamning || '-',
+          itemA: null,
+          itemB: itemB,
+          dupA: 0,
+          dupB: dupB,
+          diffs: [],
+          detail: pair.entryB.info.missingKey
+            ? 'Saknar Individ/Serienummer (rad ' + itemB.rowNumber + ' i Fil B)'
+            : 'Saknas i Fil A' + (dupB ? ' · Dubblett i Fil B (' + dupB + ' rader)' : '')
+        };
+      }
+
+      // Exists in both A and B
+      const diffs = [];
+      if (checkArtikel) {
+        const aArt = cleanCompareToken(itemA.artikel);
+        const bArt = cleanCompareToken(itemB.artikel);
+        if (aArt.toLowerCase() !== bArt.toLowerCase()) {
+          diffs.push({ field: 'Artikel', valA: itemA.artikel || '-', valB: itemB.artikel || '-' });
+        }
+      }
+      if (checkSerienr) {
+        const aSer = cleanCompareToken(itemA.serienummer);
+        const bSer = cleanCompareToken(itemB.serienummer);
+        if (aSer.toLowerCase() !== bSer.toLowerCase()) {
+          diffs.push({ field: 'Serienr', valA: itemA.serienummer || '-', valB: itemB.serienummer || '-' });
+        }
+      }
+      if (checkStatus) {
+        const aSt = cleanCompareToken(itemA.originalStatus);
+        const bSt = cleanCompareToken(itemB.originalStatus);
+        if (aSt.toLowerCase() !== bSt.toLowerCase()) {
+          diffs.push({ field: 'Status', valA: itemA.originalStatus || '-', valB: itemB.originalStatus || '-' });
+        }
+      }
+
+      const detailParts = [];
+      diffs.forEach(function (d) {
+        detailParts.push(d.field + ': ' + d.valA + ' → ' + d.valB);
+      });
+      if (dupA) detailParts.push('Dubblett i Fil A (' + dupA + ' rader)');
+      if (dupB) detailParts.push('Dubblett i Fil B (' + dupB + ' rader)');
+
+      const hasDiff = diffs.length > 0 || dupA > 0 || dupB > 0;
+      const ben = cleanCompareToken(itemA.benamning) || cleanCompareToken(itemB.benamning) || '-';
+
+      return {
+        id: 'cmp-' + idx,
+        status: hasDiff ? 'FIELD_DIFF' : 'MATCH',
+        statusLabel: hasDiff ? 'Fältavvikelse' : 'Matchar',
+        keyLabel: keyLabel,
+        keySource: keySource,
+        benamning: ben,
+        itemA: itemA,
+        itemB: itemB,
+        dupA: dupA,
+        dupB: dupB,
+        diffs: diffs,
+        detail: hasDiff ? detailParts.join(' · ') : 'Identisk i båda filer'
+      };
+    });
+
+    const sortWeight = { ONLY_A: 1, ONLY_B: 2, FIELD_DIFF: 3, MATCH: 4 };
+    records.sort(function (a, b) {
+      const wa = sortWeight[a.status] || 9;
+      const wb = sortWeight[b.status] || 9;
+      if (wa !== wb) return wa - wb;
+      return String(a.keyLabel).localeCompare(String(b.keyLabel), 'sv');
+    });
+
+    const counts = {
+      total: records.length,
+      match: 0,
+      onlyA: 0,
+      onlyB: 0,
+      fieldDiff: 0,
+      deviations: 0
+    };
+    records.forEach(function (r) {
+      if (r.status === 'MATCH') counts.match += 1;
+      else if (r.status === 'ONLY_A') { counts.onlyA += 1; counts.deviations += 1; }
+      else if (r.status === 'ONLY_B') { counts.onlyB += 1; counts.deviations += 1; }
+      else if (r.status === 'FIELD_DIFF') { counts.fieldDiff += 1; counts.deviations += 1; }
+    });
+
+    return {
+      records: records,
+      counts: counts,
+      matchKey: modeKey,
+      fileNameA: fileA.fileName,
+      fileNameB: fileB.fileName,
+      rowsA: itemsA.length,
+      rowsB: itemsB.length
+    };
+  }
+
+  function runComparison(resetFilter) {
+    const cmp = state.compare;
+    if (!cmp.fileA || !cmp.fileB) {
+      cmp.result = null;
+      return;
+    }
+    cmp.result = compareExcelDatasets(cmp.fileA, cmp.fileB, cmp.matchKey);
+    if (resetFilter) {
+      cmp.activeFilter = cmp.result && cmp.result.counts.deviations > 0 ? 'ALL' : 'ALL';
+      cmp.currentPage = 1;
+    }
+  }
+
+  async function handleCompareFileSelected(side, file) {
+    if (!file) return;
+    const cmp = state.compare;
+    if (side === 'A') cmp.isLoadingA = true;
+    else cmp.isLoadingB = true;
+    cmp.error = null;
+    render();
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: 'array', codepage: 65001 });
+      const parsed = parseExcelWorkbook(wb, file.name);
+      parsed.workbook = wb;
+      if (side === 'A') {
+        cmp.fileA = parsed;
+        cmp.isLoadingA = false;
+      } else {
+        cmp.fileB = parsed;
+        cmp.isLoadingB = false;
+      }
+      if (cmp.fileA && cmp.fileB) {
+        runComparison(true);
+      }
+      render();
+    } catch (err) {
+      if (side === 'A') cmp.isLoadingA = false;
+      else cmp.isLoadingB = false;
+      cmp.error = (side === 'A' ? 'Fil A: ' : 'Fil B: ') + (err && err.message ? err.message : 'Kunde inte läsa in Excel-filen.');
+      render();
+    }
+  }
+
+  function changeCompareSheet(side, sheetName) {
+    const cmp = state.compare;
+    const current = side === 'A' ? cmp.fileA : cmp.fileB;
+    if (!current || !current.workbook || !sheetName) return;
+    try {
+      const parsed = parseExcelWorkbook(current.workbook, current.fileName, sheetName);
+      parsed.workbook = current.workbook;
+      if (side === 'A') cmp.fileA = parsed;
+      else cmp.fileB = parsed;
+      cmp.error = null;
+      if (cmp.fileA && cmp.fileB) {
+        runComparison(true);
+      }
+      render();
+    } catch (err) {
+      cmp.error = (side === 'A' ? 'Fil A: ' : 'Fil B: ') + (err && err.message ? err.message : 'Kunde inte läsa bladet.');
+      render();
+    }
+  }
+
+  function exportCompareResultToExcel(cmpResult) {
+    if (!cmpResult) return;
+    const headers = [
+      'Resultat',
+      'Individ / Nyckel',
+      'Matchad via',
+      'Benämning',
+      'Artikel (Fil A)',
+      'Artikel (Fil B)',
+      'Serienummer (Fil A)',
+      'Serienummer (Fil B)',
+      'Status (Fil A)',
+      'Status (Fil B)',
+      'Avvikelse / Detalj'
+    ];
+    const colWidths = [18, 20, 14, 34, 16, 16, 20, 20, 18, 18, 38];
+
+    function toRow(r) {
+      return [
+        r.statusLabel,
+        r.keyLabel,
+        r.keySource,
+        r.benamning,
+        r.itemA ? cleanCellValue(r.itemA.artikel) : '-',
+        r.itemB ? cleanCellValue(r.itemB.artikel) : '-',
+        r.itemA ? cleanCellValue(r.itemA.serienummer) : '-',
+        r.itemB ? cleanCellValue(r.itemB.serienummer) : '-',
+        r.itemA ? cleanCellValue(r.itemA.originalStatus) : '-',
+        r.itemB ? cleanCellValue(r.itemB.originalStatus) : '-',
+        r.detail
+      ];
+    }
+
+    const allRows = cmpResult.records.map(toRow);
+    const devRows = cmpResult.records.filter(function (r) { return r.status !== 'MATCH'; }).map(toRow);
+    const onlyARows = cmpResult.records.filter(function (r) { return r.status === 'ONLY_A'; }).map(toRow);
+    const onlyBRows = cmpResult.records.filter(function (r) { return r.status === 'ONLY_B'; }).map(toRow);
+    const matchRows = cmpResult.records.filter(function (r) { return r.status === 'MATCH'; }).map(toRow);
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const fileName = 'Jamforelse_Excel_' + dateStr + '.xlsx';
+
+    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+      window.portalExportPreview.open({
+        title: 'Förhandsvisning – Excel-jämförelse',
+        fileName: fileName,
+        sheets: [
+          { name: 'Sammanfattning', headers: headers, rows: allRows, colWidths: colWidths },
+          { name: 'Alla avvikelser', headers: headers, rows: devRows, colWidths: colWidths },
+          { name: 'Endast i Fil A', headers: headers, rows: onlyARows, colWidths: colWidths },
+          { name: 'Endast i Fil B', headers: headers, rows: onlyBRows, colWidths: colWidths },
+          { name: 'Matchade', headers: headers, rows: matchRows, colWidths: colWidths }
+        ],
+        onExported: function (info) {
+          if (typeof window.showToast === 'function') {
+            window.showToast('Jämförelse exporterad till "' + info.fileName + '"!');
+          }
+        }
+      });
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    [
+      { name: 'Sammanfattning', rows: allRows },
+      { name: 'Alla avvikelser', rows: devRows },
+      { name: 'Endast i Fil A', rows: onlyARows },
+      { name: 'Endast i Fil B', rows: onlyBRows },
+      { name: 'Matchade', rows: matchRows }
+    ].forEach(function (s) {
+      const ws = XLSX.utils.aoa_to_sheet([headers].concat(s.rows));
+      ws['!cols'] = colWidths.map(function (wch) { return { wch: wch }; });
+      XLSX.utils.book_append_sheet(wb, ws, s.name);
+    });
+    XLSX.writeFile(wb, fileName);
+  }
 
   function formatCurrentTime() {
     return new Date().toLocaleTimeString('sv-SE', {
@@ -892,6 +1275,304 @@
   }
 
   // --- 7. Render Engine ---
+  function renderCompareDropzone(side, fileData, isLoading) {
+    const label = side === 'A' ? 'Fil A (t.ex. Crystal / System)' : 'Fil B (t.ex. Lager / Annan export)';
+    const inputId = 'lk-cmp-file-' + side.toLowerCase();
+    const dropId = 'lk-cmp-drop-' + side.toLowerCase();
+    const sheetSelectId = 'lk-cmp-sheet-' + side.toLowerCase();
+    const loadedClass = fileData ? ' loaded' : '';
+
+    const sheetSelectHtml = fileData && fileData.availableSheets && fileData.availableSheets.length > 1
+      ? '<div style="display:flex;align-items:center;gap:0.4rem;margin-top:0.25rem" onclick="event.stopPropagation()">' +
+          '<label for="' + sheetSelectId + '" style="font-size:0.75rem;color:var(--lk-text-muted)">Blad:</label>' +
+          '<select id="' + sheetSelectId + '" class="lk-select" style="height:30px;font-size:0.78rem">' +
+            fileData.availableSheets.map(function (sName) {
+              return '<option value="' + escapeHtml(sName) + '" ' + (sName === fileData.sheetName ? 'selected' : '') + '>' + escapeHtml(sName) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>'
+      : (fileData ? '<div style="font-size:0.75rem;color:var(--lk-text-muted)">Blad: ' + escapeHtml(fileData.sheetName) + ' · Rubrik rad ' + fileData.headerRowNumber + '</div>' : '');
+
+    return (
+      '<div id="' + dropId + '" class="lk-compare-dropzone' + loadedClass + '" tabindex="0" role="button">' +
+        '<input id="' + inputId + '" type="file" accept=".xlsx,.xls,.csv" style="display:none" />' +
+        '<span class="lk-compare-file-tag">' + escapeHtml(label) + '</span>' +
+        (isLoading
+          ? '<div style="font-size:0.95rem;font-weight:600;color:var(--lk-accent)">Läser in Excel-fil...</div>'
+          : fileData
+          ? '<div style="font-size:1rem;font-weight:700;color:var(--lk-emerald);word-break:break-word">' + escapeHtml(fileData.fileName) + '</div>' +
+            '<div class="lk-mono" style="font-size:0.875rem;font-weight:700;color:var(--lk-text-main)">' + fileData.totalRowsRead + ' rader inlästa</div>' +
+            sheetSelectHtml +
+            '<span class="lk-btn lk-btn-secondary" style="margin-top:0.25rem;height:34px;font-size:0.8rem">Byt Fil ' + side + '</span>'
+          : '<div class="lk-dropzone-icon" style="width:44px;height:44px">' + ICONS.upload + '</div>' +
+            '<div style="font-size:0.9rem;font-weight:600;color:var(--lk-text-secondary)">Klicka eller dra och släpp Excel-fil här</div>' +
+            '<span class="lk-btn lk-btn-primary" style="height:36px;font-size:0.82rem">' + ICONS.sheet + '<span>Välj Fil ' + side + '</span></span>') +
+      '</div>'
+    );
+  }
+
+  function renderCompareFieldPair(valA, valB, isDiff) {
+    const a = cleanCellValue(valA) || '-';
+    const b = cleanCellValue(valB) || '-';
+    if (isDiff) {
+      return (
+        '<div class="lk-diff-pair lk-mono">' +
+          '<span style="color:#fda4af">' + escapeHtml(a) + '</span>' +
+          '<span class="lk-diff-neq">≠</span>' +
+          '<span style="color:#fcd34d">' + escapeHtml(b) + '</span>' +
+        '</div>'
+      );
+    }
+    if (a === b) {
+      return '<span class="lk-mono" style="font-size:0.8125rem;color:var(--lk-text-secondary)">' + escapeHtml(a) + '</span>';
+    }
+    return (
+      '<div class="lk-diff-pair lk-mono">' +
+        '<span style="color:var(--lk-text-secondary)">' + escapeHtml(a) + '</span>' +
+        '<span style="color:var(--lk-text-dim)">/</span>' +
+        '<span style="color:var(--lk-text-secondary)">' + escapeHtml(b) + '</span>' +
+      '</div>'
+    );
+  }
+
+  function renderCompareView() {
+    const cmp = state.compare;
+    const res = cmp.result;
+
+    const uploadHtml =
+      '<div class="lk-container-medium" style="margin-bottom:' + (res ? '1.5rem' : '0') + '">' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem">' +
+          '<div>' +
+            '<div class="lk-step-kicker">Excel-matchning · Stöder olika antal rader</div>' +
+            '<h1 class="lk-page-title">Jämför två Excel-filer</h1>' +
+          '</div>' +
+          ((cmp.fileA || cmp.fileB)
+            ? '<button id="lk-cmp-reset" type="button" class="lk-btn lk-btn-secondary">Rensa båda filer</button>'
+            : '') +
+        '</div>' +
+        (cmp.error
+          ? '<div class="lk-alert-error" role="alert" style="margin-top:1rem"><div><strong>Kunde inte läsa in fil:</strong> ' + escapeHtml(cmp.error) + '</div></div>'
+          : '') +
+        '<div class="lk-compare-upload-grid">' +
+          renderCompareDropzone('A', cmp.fileA, cmp.isLoadingA) +
+          '<div class="lk-compare-swap-col">' +
+            '<button id="lk-cmp-swap" type="button" class="lk-btn lk-btn-secondary" title="Växla plats på Fil A och Fil B" ' + (!cmp.fileA && !cmp.fileB ? 'disabled' : '') + '>⇄</button>' +
+          '</div>' +
+          renderCompareDropzone('B', cmp.fileB, cmp.isLoadingB) +
+        '</div>' +
+        '<div class="lk-card lk-compare-controls-bar">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem">' +
+            '<label for="lk-cmp-match-key" style="font-size:0.85rem;font-weight:600;color:var(--lk-text-secondary)">Matchningsnyckel:</label>' +
+            '<select id="lk-cmp-match-key" class="lk-select">' +
+              '<option value="AUTO" ' + (cmp.matchKey === 'AUTO' ? 'selected' : '') + '>Auto (Individnr → Serienummer)</option>' +
+              '<option value="INDIVID" ' + (cmp.matchKey === 'INDIVID' ? 'selected' : '') + '>Endast Individnummer</option>' +
+              '<option value="SERIENUMMER" ' + (cmp.matchKey === 'SERIENUMMER' ? 'selected' : '') + '>Endast Serienummer</option>' +
+            '</select>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:0.75rem">' +
+            (cmp.fileA && cmp.fileB
+              ? '<span class="lk-mono" style="font-size:0.82rem;color:var(--lk-text-muted)">' + cmp.fileA.totalRowsRead + ' ↔ ' + cmp.fileB.totalRowsRead + ' rader</span>'
+              : '<span style="font-size:0.82rem;color:var(--lk-text-muted)">Ladda upp båda filerna för att starta matchning</span>') +
+            '<button id="lk-cmp-run" type="button" class="lk-btn lk-btn-primary" ' + (!(cmp.fileA && cmp.fileB) ? 'disabled' : '') + '>⇄ Jämför filer</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    if (!res) return uploadHtml;
+
+    const c = res.counts;
+    let filtered = res.records;
+    if (cmp.activeFilter === 'DEVIATIONS') {
+      filtered = filtered.filter(function (r) { return r.status !== 'MATCH'; });
+    } else if (cmp.activeFilter === 'ONLY_A') {
+      filtered = filtered.filter(function (r) { return r.status === 'ONLY_A'; });
+    } else if (cmp.activeFilter === 'ONLY_B') {
+      filtered = filtered.filter(function (r) { return r.status === 'ONLY_B'; });
+    } else if (cmp.activeFilter === 'FIELD_DIFF') {
+      filtered = filtered.filter(function (r) { return r.status === 'FIELD_DIFF'; });
+    } else if (cmp.activeFilter === 'MATCH') {
+      filtered = filtered.filter(function (r) { return r.status === 'MATCH'; });
+    }
+
+    const q = cmp.search.trim().toLowerCase();
+    const matchLiveCmp = function (fields, query) {
+      if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+        return window.portalLiveFilter.matches(fields, query);
+      }
+      const hay = fields.map(function (v) { return String(v || ''); }).join(' ').toLowerCase();
+      return query.split(/\s+/).filter(Boolean).every(function (tok) { return hay.includes(tok); });
+    };
+    if (q) {
+      filtered = filtered.filter(function (r) {
+        return matchLiveCmp([
+          r.statusLabel,
+          r.keyLabel,
+          r.benamning,
+          r.itemA && r.itemA.artikel,
+          r.itemB && r.itemB.artikel,
+          r.itemA && r.itemA.serienummer,
+          r.itemB && r.itemB.serienummer,
+          r.itemA && r.itemA.originalStatus,
+          r.itemB && r.itemB.originalStatus,
+          r.detail
+        ], q);
+      });
+    }
+
+    const pageSize = window.portalPagination ? window.portalPagination.getPageSize('lagerkontroll_compare', 25) : 25;
+    const paged = window.portalPagination
+      ? window.portalPagination.paginate(filtered, cmp.currentPage, pageSize)
+      : { slice: filtered, page: 1, totalPages: 1, start: 1, end: filtered.length, total: filtered.length };
+    cmp.currentPage = paged.page;
+
+    const pagHtml = window.portalPagination
+      ? '<div style="padding:0.75rem 1.25rem;border-top:1px solid var(--lk-border-color);background:var(--lk-bg-card-alt)">' +
+          window.portalPagination.renderBarHtml({
+            total: paged.total,
+            page: paged.page,
+            totalPages: paged.totalPages,
+            start: paged.start,
+            end: paged.end,
+            pageSize: pageSize,
+            onPage: 'window.portalLagerkontroll.setComparePage',
+            onSize: 'window.portalLagerkontroll.setComparePageSize'
+          }) +
+        '</div>'
+      : '';
+
+    const kpisHtml =
+      '<div class="lk-compare-kpis">' +
+        '<button type="button" class="lk-counter-card lk-cmp-filter-btn ' + (cmp.activeFilter === 'MATCH' ? 'active-scanned' : '') + '" data-cmp-filter="MATCH">' +
+          '<div style="font-size:0.75rem;font-weight:600;color:var(--lk-emerald)">Matchar i båda</div>' +
+          '<div style="margin-top:0.5rem;display:flex;align-items:baseline;justify-content:space-between">' +
+            '<span class="lk-counter-value lk-mono" style="color:var(--lk-emerald)">' + c.match + '</span>' +
+            '<span style="font-size:0.75rem;color:var(--lk-text-muted)">st</span>' +
+          '</div>' +
+        '</button>' +
+        '<button type="button" class="lk-counter-card lk-cmp-filter-btn ' + (cmp.activeFilter === 'DEVIATIONS' ? 'active-disc' : '') + '" data-cmp-filter="DEVIATIONS">' +
+          '<div style="font-size:0.75rem;font-weight:600;color:var(--lk-red)">Alla avvikelser</div>' +
+          '<div style="margin-top:0.5rem;display:flex;align-items:baseline;justify-content:space-between">' +
+            '<span class="lk-counter-value lk-mono" style="color:' + (c.deviations > 0 ? 'var(--lk-red)' : 'var(--lk-text-dim)') + '">' + c.deviations + '</span>' +
+            '<span style="font-size:0.75rem;color:var(--lk-text-muted)">kräver koll</span>' +
+          '</div>' +
+        '</button>' +
+        '<button type="button" class="lk-counter-card lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_A' ? 'active-disc' : '') + '" data-cmp-filter="ONLY_A">' +
+          '<div style="font-size:0.75rem;font-weight:600;color:#fda4af">Endast i Fil A</div>' +
+          '<div style="margin-top:0.5rem;display:flex;align-items:baseline;justify-content:space-between">' +
+            '<span class="lk-counter-value lk-mono" style="color:#fda4af">' + c.onlyA + '</span>' +
+            '<span style="font-size:0.75rem;color:var(--lk-text-muted)">saknas i B</span>' +
+          '</div>' +
+        '</button>' +
+        '<button type="button" class="lk-counter-card lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_B' ? 'active-warn' : '') + '" data-cmp-filter="ONLY_B">' +
+          '<div style="font-size:0.75rem;font-weight:600;color:#fcd34d">Endast i Fil B</div>' +
+          '<div style="margin-top:0.5rem;display:flex;align-items:baseline;justify-content:space-between">' +
+            '<span class="lk-counter-value lk-mono" style="color:#fcd34d">' + c.onlyB + '</span>' +
+            '<span style="font-size:0.75rem;color:var(--lk-text-muted)">saknas i A</span>' +
+          '</div>' +
+        '</button>' +
+        '<button type="button" class="lk-counter-card lk-cmp-filter-btn ' + (cmp.activeFilter === 'FIELD_DIFF' ? 'active-warn' : '') + '" data-cmp-filter="FIELD_DIFF">' +
+          '<div style="font-size:0.75rem;font-weight:600;color:#fde047">Fältavvikelser</div>' +
+          '<div style="margin-top:0.5rem;display:flex;align-items:baseline;justify-content:space-between">' +
+            '<span class="lk-counter-value lk-mono" style="color:#fde047">' + c.fieldDiff + '</span>' +
+            '<span style="font-size:0.75rem;color:var(--lk-text-muted)">skiljer i fält</span>' +
+          '</div>' +
+        '</button>' +
+      '</div>';
+
+    const rowsHtml = paged.slice.map(function (r) {
+      const rowClass = r.status === 'ONLY_A'
+        ? 'row-cmp-only-a'
+        : r.status === 'ONLY_B'
+        ? 'row-cmp-only-b'
+        : r.status === 'FIELD_DIFF'
+        ? 'row-cmp-diff'
+        : 'row-cmp-match';
+
+      const badgeClass = r.status === 'ONLY_A'
+        ? 'lk-badge-only-a'
+        : r.status === 'ONLY_B'
+        ? 'lk-badge-only-b'
+        : r.status === 'FIELD_DIFF'
+        ? 'lk-badge-diff'
+        : 'lk-badge-match';
+
+      const artDiff = r.diffs.some(function (d) { return d.field === 'Artikel'; });
+      const serDiff = r.diffs.some(function (d) { return d.field === 'Serienr'; });
+
+      return (
+        '<tr class="' + rowClass + '">' +
+          '<td>' +
+            '<span class="lk-badge ' + badgeClass + '">' + escapeHtml(r.statusLabel) + '</span>' +
+            ((r.dupA || r.dupB)
+              ? ' <span class="lk-badge lk-badge-dup" title="Dubblett i samma fil">Dubblett</span>'
+              : '') +
+          '</td>' +
+          '<td>' +
+            '<div class="lk-copy-cell">' +
+              '<span class="lk-mono" style="font-weight:700">' + escapeHtml(r.keyLabel) + '</span>' +
+              renderCopyButton(r.keyLabel, 'Kopiera nyckel') +
+            '</div>' +
+            '<div style="font-size:0.7rem;color:var(--lk-text-dim)">via ' + escapeHtml(r.keySource) + '</div>' +
+          '</td>' +
+          '<td style="max-width:260px">' + escapeHtml(r.benamning) + '</td>' +
+          '<td>' + renderCompareFieldPair(r.itemA ? r.itemA.artikel : '-', r.itemB ? r.itemB.artikel : '-', artDiff) + '</td>' +
+          '<td>' + renderCompareFieldPair(r.itemA ? r.itemA.serienummer : '-', r.itemB ? r.itemB.serienummer : '-', serDiff) + '</td>' +
+          '<td style="font-size:0.8125rem;color:' + (r.status === 'MATCH' ? 'var(--lk-text-muted)' : 'var(--lk-text-main)') + '">' + escapeHtml(r.detail) + '</td>' +
+        '</tr>'
+      );
+    }).join('');
+
+    const tableCardHtml =
+      '<div class="lk-card" style="overflow:hidden">' +
+        '<div class="lk-toolbar" style="margin-bottom:0;border-bottom:1px solid var(--lk-border-color)">' +
+          '<div class="lk-filter-tabs" role="tablist">' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ALL' ? 'active-all' : '') + '" data-cmp-filter="ALL">Alla (' + c.total + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'DEVIATIONS' ? 'active-disc' : '') + '" data-cmp-filter="DEVIATIONS">Avvikelser (' + c.deviations + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_A' ? 'active-disc' : '') + '" data-cmp-filter="ONLY_A">Endast Fil A (' + c.onlyA + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_B' ? 'active-warn' : '') + '" data-cmp-filter="ONLY_B">Endast Fil B (' + c.onlyB + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'FIELD_DIFF' ? 'active-warn' : '') + '" data-cmp-filter="FIELD_DIFF">Fältavvikelse (' + c.fieldDiff + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'MATCH' ? 'active-scanned' : '') + '" data-cmp-filter="MATCH">Matchar (' + c.match + ')</button>' +
+          '</div>' +
+          '<div class="lk-search-box" style="max-width:360px">' +
+            ICONS.search +
+            '<input id="lk-cmp-search-input" type="text" class="lk-search-input" placeholder="Filtrera (individ, serienr, artikel, avvikelse)..." value="' + escapeHtml(cmp.search) + '" />' +
+          '</div>' +
+        '</div>' +
+        '<div class="lk-table-wrap">' +
+          (paged.slice.length === 0
+            ? '<div style="padding:3rem;text-align:center;color:var(--lk-text-muted);font-size:0.875rem">Inga poster matchar det valda filtret.</div>'
+            : '<table class="lk-table">' +
+                '<thead><tr>' +
+                  '<th>Status</th>' +
+                  '<th>Individ / Nyckel</th>' +
+                  '<th>Benämning</th>' +
+                  '<th>Artikel (Fil A / Fil B)</th>' +
+                  '<th>Serienr (Fil A / Fil B)</th>' +
+                  '<th>Avvikelse / Detalj</th>' +
+                '</tr></thead>' +
+                '<tbody>' + rowsHtml + '</tbody>' +
+              '</table>') +
+        '</div>' +
+        pagHtml +
+        '<div class="lk-table-footer">' +
+          '<div class="lk-meta-row" style="margin-top:0">' +
+            '<span>Visar <strong class="lk-mono" style="color:var(--lk-text-main)">' + filtered.length + '</strong> poster</span>' +
+            '<span>·</span>' +
+            '<span>Fil A: <strong class="lk-mono">' + res.rowsA + '</strong></span>' +
+            '<span>·</span>' +
+            '<span>Fil B: <strong class="lk-mono">' + res.rowsB + '</strong></span>' +
+            '<span>·</span>' +
+            '<span>Avvikelser: <strong class="lk-mono" style="color:var(--lk-red)">' + c.deviations + '</strong></span>' +
+          '</div>' +
+          '<button id="lk-cmp-export-bottom" type="button" class="lk-btn lk-btn-primary lk-btn-lg">' +
+            ICONS.download + '<span>Exportera jämförelse (.xlsx)</span>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+
+    return uploadHtml + kpisHtml + tableCardHtml;
+  }
+
   function render() {
     const rootEl = document.getElementById('lagerkontroll-root');
     if (!rootEl) return;
@@ -901,11 +1582,15 @@
       ? document.activeElement.selectionStart
       : null;
 
+    const isCompare = state.mode === 'COMPARE';
     const hasData = Boolean(state.parseResult);
     const canControl = hasData && state.selectedGroupKeys.size > 0;
+    const canExportCompare = Boolean(state.compare && state.compare.result);
     let mainHtml = '';
 
-    if (state.step === 1) {
+    if (isCompare) {
+      mainHtml = renderCompareView();
+    } else if (state.step === 1) {
       mainHtml =
         '<div class="lk-container-narrow">' +
           '<h1 class="lk-step1-title">Importera Excel-fil för lagerkontroll</h1>' +
@@ -1351,18 +2036,36 @@
         '</div>'
       : '';
 
+    const modeSwitcherHtml =
+      '<div class="lk-mode-switch" role="tablist" aria-label="Läge i Lagerkontroll">' +
+        '<button id="lk-mode-inventory" type="button" class="lk-mode-btn ' + (!isCompare ? 'active' : '') + '">Inventera med streckkod</button>' +
+        '<button id="lk-mode-compare" type="button" class="lk-mode-btn ' + (isCompare ? 'active' : '') + '">⇄ Jämför två Excel-filer</button>' +
+      '</div>';
+
     rootEl.innerHTML =
       '<div class="lk-shell">' +
         '<header class="lk-header">' +
-          '<button id="lk-nav-brand" type="button" class="lk-brand-btn">Lagerkontroll</button>' +
-          '<nav class="lk-step-nav" aria-label="Steg i lagerkontroll">' +
-            '<button id="lk-nav-step-1" type="button" class="lk-nav-btn ' + (state.step === 1 ? 'active' : '') + '">1. Importera Excel-fil</button>' +
-            '<button id="lk-nav-step-2" type="button" class="lk-nav-btn ' + (state.step === 2 ? 'active' : '') + '" ' + (!hasData ? 'disabled' : '') + '>2. Välj urval</button>' +
-            '<button id="lk-nav-step-3" type="button" class="lk-nav-btn ' + (state.step === 3 ? 'active' : '') + '" ' + (!canControl ? 'disabled' : '') + '>3. Scanna &amp; Resultat</button>' +
-          '</nav>' +
-          '<div class="lk-header-actions">' +
-            '<button id="lk-btn-export-header" type="button" class="lk-btn lk-btn-primary" ' + (!canControl ? 'disabled' : '') + '>Exportera till Excel</button>' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:1rem">' +
+            '<button id="lk-nav-brand" type="button" class="lk-brand-btn">Lagerkontroll</button>' +
+            modeSwitcherHtml +
           '</div>' +
+          (isCompare
+            ? '<div style="font-size:0.8125rem;color:var(--lk-text-muted)">' +
+                (canExportCompare
+                  ? 'Matchar <strong style="color:var(--lk-text-main)">' + escapeHtml(state.compare.fileA.fileName) + '</strong> ↔ <strong style="color:var(--lk-text-main)">' + escapeHtml(state.compare.fileB.fileName) + '</strong>'
+                  : 'Ladda upp två Excel-filer för att hitta avvikelser') +
+              '</div>' +
+              '<div class="lk-header-actions">' +
+                '<button id="lk-cmp-export-header" type="button" class="lk-btn lk-btn-primary" ' + (!canExportCompare ? 'disabled' : '') + '>Exportera jämförelse</button>' +
+              '</div>'
+            : '<nav class="lk-step-nav" aria-label="Steg i lagerkontroll">' +
+                '<button id="lk-nav-step-1" type="button" class="lk-nav-btn ' + (state.step === 1 ? 'active' : '') + '">1. Importera Excel-fil</button>' +
+                '<button id="lk-nav-step-2" type="button" class="lk-nav-btn ' + (state.step === 2 ? 'active' : '') + '" ' + (!hasData ? 'disabled' : '') + '>2. Välj urval</button>' +
+                '<button id="lk-nav-step-3" type="button" class="lk-nav-btn ' + (state.step === 3 ? 'active' : '') + '" ' + (!canControl ? 'disabled' : '') + '>3. Scanna &amp; Resultat</button>' +
+              '</nav>' +
+              '<div class="lk-header-actions">' +
+                '<button id="lk-btn-export-header" type="button" class="lk-btn lk-btn-primary" ' + (!canControl ? 'disabled' : '') + '>Exportera till Excel</button>' +
+              '</div>') +
         '</header>' +
         '<div class="lk-main">' + mainHtml + '</div>' +
       '</div>' +
@@ -1374,7 +2077,7 @@
       if (state.batchModalOpen) {
         const batchTa = document.getElementById('lk-batch-textarea');
         if (batchTa) batchTa.focus({ preventScroll: true });
-      } else if (activeElId === 'lk-step2-search-input' || activeElId === 'lk-table-search-input') {
+      } else if (activeElId === 'lk-step2-search-input' || activeElId === 'lk-table-search-input' || activeElId === 'lk-cmp-search-input') {
         const el = document.getElementById(activeElId);
         if (el) {
           el.focus();
@@ -1382,7 +2085,7 @@
             el.setSelectionRange(selectionStart, selectionStart);
           }
         }
-      } else if (state.step === 3) {
+      } else if (!isCompare && state.step === 3) {
         const scannerEl = document.getElementById('lk-barcode-scanner-input');
         if (scannerEl) scannerEl.focus({ preventScroll: true });
       }
@@ -1392,6 +2095,121 @@
   function bindEvents() {
     const rootEl = document.getElementById('lagerkontroll-root');
     if (!rootEl) return;
+
+    const modeInvBtn = document.getElementById('lk-mode-inventory');
+    if (modeInvBtn) modeInvBtn.onclick = function () { state.mode = 'INVENTORY'; render(); };
+
+    const modeCmpBtn = document.getElementById('lk-mode-compare');
+    if (modeCmpBtn) modeCmpBtn.onclick = function () { state.mode = 'COMPARE'; render(); };
+
+    // Compare mode events
+    ['A', 'B'].forEach(function (side) {
+      const lower = side.toLowerCase();
+      const dz = document.getElementById('lk-cmp-drop-' + lower);
+      const fi = document.getElementById('lk-cmp-file-' + lower);
+      if (dz && fi) {
+        dz.onclick = function () { fi.click(); };
+        dz.onkeydown = function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fi.click();
+          }
+        };
+        dz.ondragover = function (e) { e.preventDefault(); dz.classList.add('drag-over'); };
+        dz.ondragleave = function (e) { e.preventDefault(); dz.classList.remove('drag-over'); };
+        dz.ondrop = function (e) {
+          e.preventDefault();
+          dz.classList.remove('drag-over');
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+            handleCompareFileSelected(side, e.dataTransfer.files[0]);
+          }
+        };
+        fi.onchange = function (e) {
+          if (e.target.files && e.target.files[0]) {
+            handleCompareFileSelected(side, e.target.files[0]);
+            e.target.value = '';
+          }
+        };
+      }
+      const sheetSel = document.getElementById('lk-cmp-sheet-' + lower);
+      if (sheetSel) {
+        sheetSel.onchange = function (e) {
+          changeCompareSheet(side, e.target.value);
+        };
+      }
+    });
+
+    const cmpSwapBtn = document.getElementById('lk-cmp-swap');
+    if (cmpSwapBtn) {
+      cmpSwapBtn.onclick = function () {
+        const tmp = state.compare.fileA;
+        state.compare.fileA = state.compare.fileB;
+        state.compare.fileB = tmp;
+        if (state.compare.fileA && state.compare.fileB) runComparison(true);
+        else state.compare.result = null;
+        render();
+      };
+    }
+
+    const cmpResetBtn = document.getElementById('lk-cmp-reset');
+    if (cmpResetBtn) {
+      cmpResetBtn.onclick = function () {
+        state.compare.fileA = null;
+        state.compare.fileB = null;
+        state.compare.result = null;
+        state.compare.error = null;
+        state.compare.search = '';
+        state.compare.currentPage = 1;
+        state.compare.activeFilter = 'ALL';
+        render();
+      };
+    }
+
+    const cmpMatchSelect = document.getElementById('lk-cmp-match-key');
+    if (cmpMatchSelect) {
+      cmpMatchSelect.onchange = function (e) {
+        state.compare.matchKey = e.target.value;
+        if (state.compare.fileA && state.compare.fileB) {
+          runComparison(true);
+        }
+        render();
+      };
+    }
+
+    const cmpRunBtn = document.getElementById('lk-cmp-run');
+    if (cmpRunBtn) {
+      cmpRunBtn.onclick = function () {
+        runComparison(true);
+        render();
+      };
+    }
+
+    rootEl.querySelectorAll('.lk-cmp-filter-btn').forEach(function (btn) {
+      btn.onclick = function () {
+        const filter = btn.getAttribute('data-cmp-filter');
+        if (filter) {
+          state.compare.activeFilter = filter;
+          state.compare.currentPage = 1;
+          render();
+        }
+      };
+    });
+
+    const cmpSearchInput = document.getElementById('lk-cmp-search-input');
+    if (cmpSearchInput) {
+      cmpSearchInput.oninput = function (e) {
+        state.compare.search = e.target.value;
+        state.compare.currentPage = 1;
+        render();
+      };
+    }
+
+    ['lk-cmp-export-header', 'lk-cmp-export-bottom'].forEach(function (id) {
+      const btn = document.getElementById(id);
+      if (btn) btn.onclick = function () {
+        exportCompareResultToExcel(state.compare.result);
+      };
+    });
 
     const brandBtn = document.getElementById('lk-nav-brand');
     if (brandBtn) brandBtn.onclick = function () { state.step = state.parseResult ? 2 : 1; render(); };
@@ -1681,9 +2499,9 @@
     });
   }
 
-  // Global keydown listener — ONLY active when Lagerkontroll tab is visible and in Step 3
+  // Global keydown listener — ONLY active when Lagerkontroll tab is visible and in Step 3 (Inventory mode)
   window.addEventListener('keydown', function (e) {
-    if (!isViewVisible() || state.step !== 3 || isExportModalOpen()) return;
+    if (!isViewVisible() || state.mode !== 'INVENTORY' || state.step !== 3 || isExportModalOpen()) return;
     if (state.batchModalOpen) {
       if (e.key === 'Escape') {
         state.batchModalOpen = false;
@@ -1704,7 +2522,7 @@
 
   function onTabActivated() {
     render();
-    if (state.step === 3) {
+    if (state.mode === 'INVENTORY' && state.step === 3) {
       setTimeout(function () {
         document.getElementById('lk-barcode-scanner-input')?.focus({ preventScroll: true });
       }, 60);
@@ -1722,13 +2540,27 @@
     render();
   }
 
+  function setComparePage(p) {
+    state.compare.currentPage = Math.max(1, Number(p) || 1);
+    render();
+  }
+
+  function setComparePageSize(val) {
+    if (window.portalPagination) window.portalPagination.setPageSize('lagerkontroll_compare', val);
+    state.compare.currentPage = 1;
+    render();
+  }
+
   window.portalLagerkontroll = {
     render: render,
     onTabActivated: onTabActivated,
     parseExcelWorkbook: parseExcelWorkbook,
+    compareExcelDatasets: compareExcelDatasets,
     handleScanCode: handleScanCode,
     setPage: setPage,
-    setPageSize: setPageSize
+    setPageSize: setPageSize,
+    setComparePage: setComparePage,
+    setComparePageSize: setComparePageSize
   };
 
   window.addEventListener('DOMContentLoaded', render);
