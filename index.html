@@ -279,6 +279,12 @@
                 <span class="truncate">Evondos Licens</span>
               </span>
             </button>
+            <button type="button" onclick="switchTab('evondosGaranti')" id="tab-evondosGaranti" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-kit-medical st-nav-icon"></i>
+                <span class="truncate">Evondos Garantiflöde</span>
+              </span>
+            </button>
             <button type="button" onclick="switchTab('rekondCount')" id="tab-rekondCount" class="st-nav-item">
               <span class="flex items-center gap-2.5 min-w-0">
                 <i class="fa-solid fa-chart-column st-nav-icon"></i>
@@ -1002,6 +1008,11 @@
     <!-- ==================== VY: EVONDOS LICENS (3-ÅRSBEVAKNING) ==================== -->
     <section id="view-evondosLicens" class="hidden space-y-4">
       <div id="evondos-licens-root"></div>
+    </section>
+
+    <!-- ==================== VY: EVONDOS GARANTIFLÖDE (SEPARAT FIREBASE) ==================== -->
+    <section id="view-evondosGaranti" class="hidden space-y-4">
+      <div id="evondos-garanti-root"></div>
     </section>
 
     <!-- ==================== VY: SPEL (KEMI-LABBET VÄTSKE-PUZZLE) ==================== -->
@@ -3165,6 +3176,7 @@
       inventory: { title: 'Rekond & reservdelar', subtitle: 'Avprickning av enheter mot systemdata, Lager 81 och reservdelsåtgång.' },
       garanti: { title: 'Garantiärenden', subtitle: 'Spårning av garantiutbyten, RMA-listor och ersättningsenheter.' },
       evondosLicens: { title: 'Evondos Licens', subtitle: 'Licensplanering' },
+      evondosGaranti: { title: 'Evondos Garantiflöde', subtitle: 'Realtidsärenden mot separat Firebase (evondosApp)' },
       rekondCount: { title: 'Antal rekondade', subtitle: 'Pivottabell och sammanställning per artikelnummer.' },
       lagerkontroll: { title: 'Lagerkontroll', subtitle: 'Inventering i tre steg: importera saldo, välj urval och skanna hyllor.' },
       convert: { title: 'Konvertera fil', subtitle: 'Konvertera Excel, CSV, PDF och Word helt lokalt i webbläsaren.' },
@@ -3284,7 +3296,7 @@
       if (pageTitle) pageTitle.textContent = meta.title;
       if (pageSubtitle) pageSubtitle.textContent = meta.subtitle;
 
-      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'evondosGaranti', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -3299,6 +3311,8 @@
             setTimeout(() => document.getElementById('garanti-scan-input')?.focus(), 80);
           } else if (t === 'evondosLicens') {
             window.portalEvondosLicens?.onTabActivated();
+          } else if (t === 'evondosGaranti') {
+            window.portalEvondosGaranti?.onTabActivated();
           } else if (t === 'rekondCount') {
             renderRekondCountPivot();
           } else if (t === 'lagerkontroll') {
@@ -9685,6 +9699,7 @@
       { id: 'klistra-flera', label: 'Klistra in flera', icon: 'fa-paste', tone: 'default', run: () => { switchTab('inventory'); openBatchScanModal(); } },
       { id: 'garanti', label: 'Garantiutbyte', icon: 'fa-shield-halved', tone: 'amber', run: () => switchTab('garanti') },
       { id: 'evondos-licens', label: 'Evondos Licens', icon: 'fa-calendar-check', tone: 'emerald', run: () => switchTab('evondosLicens') },
+      { id: 'evondos-garanti', label: 'Evondos Garantiflöde', icon: 'fa-kit-medical', tone: 'emerald', run: () => switchTab('evondosGaranti') },
       { id: 'lagerkontroll', label: 'Lagerkontroll', icon: 'fa-clipboard-check', tone: 'emerald', run: () => switchTab('lagerkontroll') },
       { id: 'antal-rekond', label: 'Antal rekondade', icon: 'fa-chart-column', tone: 'default', run: () => switchTab('rekondCount') },
       { id: 'konvertera', label: 'Konvertera fil', icon: 'fa-arrows-rotate', tone: 'default', run: () => switchTab('convert') },
@@ -9831,6 +9846,9 @@
 
   <!-- ==================== EVONDOS LICENS (3-ÅRSBEVAKNING) ==================== -->
   <script src="evondos/evondos-licens.js"></script>
+
+  <!-- ==================== EVONDOS GARANTIFLÖDE (SEPARAT FIREBASE) ==================== -->
+  <script type="module" src="evondos-garanti/evondos-garanti.js"></script>
 
   <!-- ==================== LAGERKONTROLL & INVENTERING ==================== -->
   <script src="lagerkontroll/lagerkontroll.js"></script>
