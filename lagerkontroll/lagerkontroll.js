@@ -293,6 +293,21 @@
       }
     }
 
+    const headerRow = chosenRows[headerRowIdx] || [];
+    const maxCols = Math.max(
+      headerRow.length,
+      chosenRows.slice(headerRowIdx + 1, headerRowIdx + 15).reduce(function (m, r) {
+        return Array.isArray(r) ? Math.max(m, r.length) : m;
+      }, 0)
+    );
+    const headers = [];
+    for (let c = 0; c < maxCols; c++) {
+      const lbl = cleanCellValue(headerRow[c]);
+      if (lbl || Object.values(colMap).includes(c)) {
+        headers.push({ index: c, label: lbl || ('Kolumn ' + (c + 1)) });
+      }
+    }
+
     const items = [];
     for (let r = headerRowIdx + 1; r < chosenRows.length; r++) {
       const row = chosenRows[r];
@@ -303,11 +318,18 @@
       const serienummer = colMap.serienummer !== -1 ? cleanCellValue(row[colMap.serienummer]) : '';
       const artikel = colMap.artikel !== -1 ? cleanCellValue(row[colMap.artikel]) : '';
       const originalStatus = colMap.status !== -1 ? cleanCellValue(row[colMap.status]) : '';
+      const hasAnyCell = row.some(function (cell) { return Boolean(cleanCellValue(cell)); });
 
-      if (!individ && !serienummer && !benamning && !artikel) continue;
+      if (!individ && !serienummer && !benamning && !artikel) {
+        if (chosenMatch || !hasAnyCell) continue;
+      }
 
       const normalizedArtikel = artikel || '-';
       const normalizedBenamning = benamning || artikel || '-';
+      const rawCells = [];
+      for (let c = 0; c < maxCols; c++) {
+        rawCells.push(cleanCellValue(row[c]));
+      }
 
       items.push({
         id: 'lk-row-' + (r + 1) + '-' + Math.random().toString(36).slice(2, 8),
@@ -317,6 +339,7 @@
         serienummer: serienummer || '-',
         artikel: normalizedArtikel,
         originalStatus: originalStatus || '-',
+        rawCells: rawCells,
         groupKey: createGroupKey(normalizedArtikel, normalizedBenamning),
         scanned: false,
         scannedAt: undefined,
@@ -331,6 +354,9 @@
 
     return {
       items: items,
+      headers: headers,
+      colMap: colMap,
+      detectedColMap: chosenMatch ? Object.assign({}, colMap) : { individ: -1, benamning: -1, serienummer: -1, artikel: -1, status: -1 },
       fileName: fileName,
       sheetName: targetSheetName,
       availableSheets: availableSheets,
@@ -491,6 +517,8 @@
       fileA: null,
       fileB: null,
       matchKey: 'AUTO', // 'AUTO' | 'INDIVID' | 'SERIENUMMER'
+      colA: 'AUTO',     // 'AUTO' | 'col:<idx>'
+      colB: 'AUTO',     // 'AUTO' | 'col:<idx>'
       result: null,
       activeFilter: 'ALL', // 'ALL' | 'DEVIATIONS' | 'ONLY_A' | 'ONLY_B' | 'FIELD_DIFF' | 'MATCH'
       search: '',
@@ -511,7 +539,15 @@
     return items.some(function (it) { return Boolean(cleanCompareToken(it[field])); });
   }
 
-  function buildCompareKey(item, matchKey, side) {
+  function buildCompareKey(item, matchKey, side, customColSpec, headers) {
+    if (customColSpec && customColSpec.indexOf('col:') === 0) {
+      const colIdx = parseInt(customColSpec.slice(4), 10);
+      const headerObj = Array.isArray(headers) ? headers.find(function (h) { return h.index === colIdx; }) : null;
+      const colLabel = headerObj ? headerObj.label : ('Kolumn ' + (colIdx + 1));
+      const rawVal = cleanCompareToken(item.rawCells && item.rawCells[colIdx]);
+      if (rawVal) return { key: rawVal.toLowerCase(), label: rawVal, source: colLabel };
+      return { key: '__missing_' + side + '_' + item.rowNumber, label: '(Saknar ' + colLabel + ', rad ' + item.rowNumber + ')', source: 'Saknas', missingKey: true };
+    }
     const ind = cleanCompareToken(item.individ);
     const ser = cleanCompareToken(item.serienummer);
     if (matchKey === 'INDIVID') {
@@ -528,21 +564,30 @@
     return { key: '__missing_' + side + '_' + item.rowNumber, label: '(Saknar ID/Serienr, rad ' + item.rowNumber + ')', source: 'Saknas', missingKey: true };
   }
 
-  function compareExcelDatasets(fileA, fileB, matchKey) {
+  function compareExcelDatasets(fileA, fileB, matchKey, options) {
     if (!fileA || !fileB) return null;
     const modeKey = matchKey || 'AUTO';
+    const colA = (options && options.colA) || 'AUTO';
+    const colB = (options && options.colB) || 'AUTO';
+    const usingCustomCol = colA !== 'AUTO' || colB !== 'AUTO';
     const itemsA = fileA.items || [];
     const itemsB = fileB.items || [];
 
-    const checkIndivid = hasPopulatedField(itemsA, 'individ') && hasPopulatedField(itemsB, 'individ');
-    const checkArtikel = hasPopulatedField(itemsA, 'artikel') && hasPopulatedField(itemsB, 'artikel');
-    const checkBenamning = hasPopulatedField(itemsA, 'benamning') && hasPopulatedField(itemsB, 'benamning');
-    const checkSerienr = hasPopulatedField(itemsA, 'serienummer') && hasPopulatedField(itemsB, 'serienummer');
-    const checkStatus = hasPopulatedField(itemsA, 'originalStatus') && hasPopulatedField(itemsB, 'originalStatus');
+    function canCompareField(field, fieldKey) {
+      const detA = fileA.detectedColMap ? fileA.detectedColMap[fieldKey] !== -1 : true;
+      const detB = fileB.detectedColMap ? fileB.detectedColMap[fieldKey] !== -1 : true;
+      return detA && detB && hasPopulatedField(itemsA, field) && hasPopulatedField(itemsB, field);
+    }
+
+    const checkIndivid = canCompareField('individ', 'individ');
+    const checkArtikel = canCompareField('artikel', 'artikel');
+    const checkBenamning = canCompareField('benamning', 'benamning');
+    const checkSerienr = canCompareField('serienummer', 'serienummer');
+    const checkStatus = canCompareField('originalStatus', 'status');
 
     const mapA = new Map();
     itemsA.forEach(function (item) {
-      const info = buildCompareKey(item, modeKey, 'A');
+      const info = buildCompareKey(item, modeKey, 'A', colA, fileA.headers);
       if (!mapA.has(info.key)) {
         mapA.set(info.key, { info: info, rows: [item] });
       } else {
@@ -552,7 +597,7 @@
 
     const mapB = new Map();
     itemsB.forEach(function (item) {
-      const info = buildCompareKey(item, modeKey, 'B');
+      const info = buildCompareKey(item, modeKey, 'B', colB, fileB.headers);
       if (!mapB.has(info.key)) {
         mapB.set(info.key, { info: info, rows: [item] });
       } else {
@@ -569,17 +614,20 @@
       if (mapB.has(keyA)) {
         pairedAKeys.add(keyA);
         pairedBKeys.add(keyA);
-        pairs.push({ entryA: entryA, entryB: mapB.get(keyA), matchedVia: entryA.info.source });
+        const srcA = entryA.info.source;
+        const srcB = mapB.get(keyA).info.source;
+        const matchedVia = srcA === srcB ? srcA : (srcA + ' ↔ ' + srcB);
+        pairs.push({ entryA: entryA, entryB: mapB.get(keyA), matchedVia: matchedVia });
       }
     });
 
-    // Pass 2: In AUTO mode, match remaining unmatched A entries against remaining unmatched B entries via Serienummer
+    // Pass 2: In AUTO mode (without custom column override), match remaining unmatched A entries against remaining unmatched B entries via Serienummer
     mapA.forEach(function (entryA, keyA) {
       if (pairedAKeys.has(keyA)) return;
       let entryB = null;
       let matchedKeyB = null;
 
-      if (modeKey === 'AUTO' && !entryA.info.missingKey) {
+      if (!usingCustomCol && modeKey === 'AUTO' && !entryA.info.missingKey) {
         const serA = cleanCompareToken(entryA.rows[0].serienummer).toLowerCase();
         if (serA) {
           if (mapB.has(serA) && !pairedBKeys.has(serA)) {
@@ -766,7 +814,7 @@
       cmp.result = null;
       return;
     }
-    cmp.result = compareExcelDatasets(cmp.fileA, cmp.fileB, cmp.matchKey);
+    cmp.result = compareExcelDatasets(cmp.fileA, cmp.fileB, cmp.matchKey, { colA: cmp.colA, colB: cmp.colB });
     if (resetFilter) {
       cmp.activeFilter = cmp.result && cmp.result.counts.deviations > 0 ? 'ALL' : 'ALL';
       cmp.currentPage = 1;
@@ -788,9 +836,11 @@
       parsed.workbook = wb;
       if (side === 'A') {
         cmp.fileA = parsed;
+        cmp.colA = 'AUTO';
         cmp.isLoadingA = false;
       } else {
         cmp.fileB = parsed;
+        cmp.colB = 'AUTO';
         cmp.isLoadingB = false;
       }
       if (cmp.fileA && cmp.fileB) {
@@ -812,8 +862,13 @@
     try {
       const parsed = parseExcelWorkbook(current.workbook, current.fileName, sheetName);
       parsed.workbook = current.workbook;
-      if (side === 'A') cmp.fileA = parsed;
-      else cmp.fileB = parsed;
+      if (side === 'A') {
+        cmp.fileA = parsed;
+        cmp.colA = 'AUTO';
+      } else {
+        cmp.fileB = parsed;
+        cmp.colB = 'AUTO';
+      }
       cmp.error = null;
       if (cmp.fileA && cmp.fileB) {
         runComparison(true);
@@ -1328,6 +1383,21 @@
         '</div>'
       : (fileData ? '<div style="font-size:0.75rem;color:var(--lk-text-muted)">Blad: ' + escapeHtml(fileData.sheetName) + ' · Rubrik rad ' + fileData.headerRowNumber + '</div>' : '');
 
+    const colSelectId = 'lk-cmp-col-' + side.toLowerCase();
+    const selectedCol = side === 'A' ? state.compare.colA : state.compare.colB;
+    const colSelectHtml = fileData && Array.isArray(fileData.headers) && fileData.headers.length > 0
+      ? '<div style="display:flex;align-items:center;gap:0.4rem;margin-top:0.25rem;flex-wrap:wrap;justify-content:center" onclick="event.stopPropagation()">' +
+          '<label for="' + colSelectId + '" style="font-size:0.75rem;color:var(--lk-text-muted)">Nyckelkolumn:</label>' +
+          '<select id="' + colSelectId + '" class="lk-select" style="height:30px;font-size:0.78rem;max-width:210px">' +
+            '<option value="AUTO" ' + (selectedCol === 'AUTO' ? 'selected' : '') + '>Auto (Individ / Serienr)</option>' +
+            fileData.headers.map(function (h) {
+              const val = 'col:' + h.index;
+              return '<option value="' + escapeHtml(val) + '" ' + (selectedCol === val ? 'selected' : '') + '>' + escapeHtml(h.label) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>'
+      : '';
+
     return (
       '<div id="' + dropId + '" class="lk-compare-dropzone' + loadedClass + '" tabindex="0" role="button">' +
         '<input id="' + inputId + '" type="file" accept=".xlsx,.xls,.csv" style="display:none" />' +
@@ -1336,8 +1406,9 @@
           ? '<div style="font-size:0.95rem;font-weight:600;color:var(--lk-accent)">Läser in Excel-fil...</div>'
           : fileData
           ? '<div style="font-size:1rem;font-weight:700;color:var(--lk-emerald);word-break:break-word">' + escapeHtml(fileData.fileName) + '</div>' +
-            '<div class="lk-mono" style="font-size:0.875rem;font-weight:700;color:var(--lk-text-main)">' + fileData.totalRowsRead + ' rader inlästa</div>' +
+            '<div class="lk-mono" style="font-size:0.875rem;font-weight:700;color:var(--lk-text-main)">' + fileData.totalRowsRead + ' rader · ' + (fileData.headers ? fileData.headers.length : 0) + ' kolumner</div>' +
             sheetSelectHtml +
+            colSelectHtml +
             '<span class="lk-btn lk-btn-secondary" style="margin-top:0.25rem;height:34px;font-size:0.8rem">Byt Fil ' + side + '</span>'
           : '<div class="lk-dropzone-icon" style="width:44px;height:44px">' + ICONS.upload + '</div>' +
             '<div style="font-size:0.9rem;font-weight:600;color:var(--lk-text-secondary)">Klicka eller dra och släpp Excel-fil här</div>' +
@@ -2180,6 +2251,15 @@
           changeCompareSheet(side, e.target.value);
         };
       }
+      const colSel = document.getElementById('lk-cmp-col-' + lower);
+      if (colSel) {
+        colSel.onchange = function (e) {
+          if (side === 'A') state.compare.colA = e.target.value;
+          else state.compare.colB = e.target.value;
+          if (state.compare.fileA && state.compare.fileB) runComparison(true);
+          render();
+        };
+      }
     });
 
     const cmpSwapBtn = document.getElementById('lk-cmp-swap');
@@ -2188,6 +2268,9 @@
         const tmp = state.compare.fileA;
         state.compare.fileA = state.compare.fileB;
         state.compare.fileB = tmp;
+        const tmpCol = state.compare.colA;
+        state.compare.colA = state.compare.colB;
+        state.compare.colB = tmpCol;
         if (state.compare.fileA && state.compare.fileB) runComparison(true);
         else state.compare.result = null;
         render();
@@ -2199,6 +2282,8 @@
       cmpResetBtn.onclick = function () {
         state.compare.fileA = null;
         state.compare.fileB = null;
+        state.compare.colA = 'AUTO';
+        state.compare.colB = 'AUTO';
         state.compare.result = null;
         state.compare.error = null;
         state.compare.search = '';
