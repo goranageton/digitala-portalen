@@ -143,6 +143,191 @@ export function buildCreatePayload(values, userUid, timestampValue) {
   };
 }
 
+// ==================== STÄM AV MOT EXCEL (HJÄLPFUNKTIONER) ====================
+export const HMC_STATUS = 'Tillbakalämnad till Hmc';
+export const CLOSED_STATUS = 'Avslutad ärende';
+
+export function normalizeReconcileKey(val) {
+  const s = String(val ?? '')
+    .replace(/[\s-]+/g, '')
+    .trim()
+    .toLowerCase();
+  if (!s) return '';
+  return s.replace(/^pp[o0]/, 'pp0');
+}
+
+export function splitPrefixAndSerial(rawCombined, separatePrefix) {
+  const sepPref = String(separatePrefix ?? '').replace(/[\s-]+/g, '').trim();
+  const cleanRaw = String(rawCombined ?? '').replace(/[\s-]+/g, '').trim();
+  if (sepPref) {
+    let serial = cleanRaw;
+    if (serial.toLowerCase().startsWith(sepPref.toLowerCase())) {
+      serial = serial.slice(sepPref.length);
+    }
+    return { prefix: sepPref, serialNumber: serial };
+  }
+  const m = cleanRaw.match(/^([A-Za-z]{1,6})(\d.*)$/);
+  if (m) {
+    return { prefix: m[1], serialNumber: m[2] };
+  }
+  return { prefix: '', serialNumber: cleanRaw };
+}
+
+export function detectReconcileColumns(rows) {
+  const maxScan = Math.min(Array.isArray(rows) ? rows.length : 0, 20);
+  let headerRowIdx = 0;
+  let bestScore = -1;
+  let guessed = { serialCol: 0, prefixCol: -1, individualCol: -1 };
+
+  const serialSyns = ['prefix+serienummer', 'prefix serienummer', 'serienummer', 'serienr', 'serie nr', 'sn', 's/n', 'serial', 'enhet'];
+  const prefixSyns = ['prefix', 'pref'];
+  const indSyns = ['individnummer', 'individnr', 'individ', 'ind nr', 'individ id'];
+
+  for (let r = 0; r < maxScan; r++) {
+    const row = rows[r];
+    if (!Array.isArray(row)) continue;
+    let sCol = -1;
+    let pCol = -1;
+    let iCol = -1;
+    let score = 0;
+
+    for (let c = 0; c < row.length; c++) {
+      const cell = String(row[c] ?? '').trim().toLowerCase().replace(/[._:-]+/g, ' ').replace(/\s+/g, ' ');
+      if (!cell) continue;
+      if (sCol === -1 && serialSyns.some(syn => cell === syn || cell.includes(syn))) {
+        sCol = c;
+        score += 2;
+      } else if (pCol === -1 && prefixSyns.some(syn => cell === syn)) {
+        pCol = c;
+        score += 1;
+      } else if (iCol === -1 && indSyns.some(syn => cell === syn || cell.includes(syn))) {
+        iCol = c;
+        score += 2;
+      }
+    }
+
+    if (score > bestScore && (sCol !== -1 || iCol !== -1)) {
+      bestScore = score;
+      headerRowIdx = r;
+      guessed = {
+        serialCol: sCol !== -1 ? sCol : 0,
+        prefixCol: pCol,
+        individualCol: iCol
+      };
+    }
+  }
+
+  const headerRow = Array.isArray(rows[headerRowIdx]) ? rows[headerRowIdx] : [];
+  const maxCols = Math.max(headerRow.length, (rows[headerRowIdx + 1] || []).length, 1);
+  const headers = [];
+  for (let c = 0; c < maxCols; c++) {
+    const lbl = String(headerRow[c] ?? '').trim();
+    headers.push({ index: c, label: lbl || ('Kolumn ' + (c + 1)) });
+  }
+
+  const dataRows = rows.slice(headerRowIdx + 1).filter(r =>
+    Array.isArray(r) && r.some(cell => String(cell ?? '').trim() !== '')
+  );
+
+  return { headers, dataRows, guessed, headerRowNumber: headerRowIdx + 1 };
+}
+
+export function buildExcelReconcileEntries(dataRows, colConfig) {
+  const serialCol = Number(colConfig?.serialCol ?? -1);
+  const prefixCol = Number(colConfig?.prefixCol ?? -1);
+  const individualCol = Number(colConfig?.individualCol ?? -1);
+  const entries = [];
+  const seenKeys = new Set();
+
+  dataRows.forEach((row, idx) => {
+    const rawSerialCell = serialCol >= 0 ? String(row[serialCol] ?? '').trim() : '';
+    const rawPrefixCell = prefixCol >= 0 ? String(row[prefixCol] ?? '').trim() : '';
+    const rawIndCell = individualCol >= 0 ? String(row[individualCol] ?? '').trim() : '';
+
+    if (!rawSerialCell && !rawIndCell) return;
+
+    const split = splitPrefixAndSerial(rawSerialCell, rawPrefixCell);
+    const combinedRaw = split.prefix + split.serialNumber;
+    const combinedKey = normalizeReconcileKey(combinedRaw);
+    const serialKey = normalizeReconcileKey(split.serialNumber);
+    const individualKey = normalizeReconcileKey(rawIndCell);
+
+    const dedupKey = combinedKey || serialKey || individualKey;
+    if (!dedupKey || seenKeys.has(dedupKey)) return;
+    seenKeys.add(dedupKey);
+
+    entries.push({
+      rowNumber: idx + 1,
+      prefix: split.prefix,
+      serialNumber: split.serialNumber,
+      individualNumber: rawIndCell,
+      displayCode: combinedRaw || rawIndCell,
+      combinedKey,
+      serialKey,
+      individualKey
+    });
+  });
+
+  return entries;
+}
+
+function matchEntryAgainstCase(entry, c) {
+  const cCombined = normalizeReconcileKey(String(c.prefix || '') + String(c.serialNumber || ''));
+  const cSerial = normalizeReconcileKey(c.serialNumber);
+  const cInd = normalizeReconcileKey(c.individualNumber);
+
+  if (entry.combinedKey && ((cCombined && entry.combinedKey === cCombined) || (cSerial && entry.combinedKey === cSerial))) {
+    return true;
+  }
+  if (entry.serialKey && ((cCombined && entry.serialKey === cCombined) || (cSerial && entry.serialKey === cSerial))) {
+    return true;
+  }
+  if (entry.individualKey && cInd && entry.individualKey === cInd) {
+    return true;
+  }
+  return false;
+}
+
+export function computeExcelReconciliation(excelEntries, allCases) {
+  const cases = Array.isArray(allCases) ? allCases : [];
+  const hmcCases = cases.filter(c => c.status === HMC_STATUS);
+  const otherCases = cases.filter(c => c.status !== HMC_STATUS);
+
+  const matchedHmcIds = new Set();
+  const alreadyMatched = [];
+  const toAdd = [];
+
+  excelEntries.forEach((entry, idx) => {
+    const hmcMatch = hmcCases.find(c => !matchedHmcIds.has(c.id) && matchEntryAgainstCase(entry, c));
+    if (hmcMatch) {
+      matchedHmcIds.add(hmcMatch.id);
+      alreadyMatched.push({ id: 'm-' + idx, entry, existingCase: hmcMatch });
+      return;
+    }
+
+    const otherMatch = otherCases.find(c => matchEntryAgainstCase(entry, c));
+    toAdd.push({
+      id: 'a-' + idx,
+      entry,
+      otherStatusCase: otherMatch || null,
+      // Om numret redan finns med annan status: förvalt att uppdatera befintligt ärende istället för dubblett
+      action: otherMatch ? 'UPDATE_EXISTING' : 'CREATE_NEW'
+    });
+  });
+
+  const toClose = hmcCases
+    .filter(c => !matchedHmcIds.has(c.id))
+    .map(c => ({ id: c.id, existingCase: c, checked: true }));
+
+  return {
+    excelCount: excelEntries.length,
+    hmcCount: hmcCases.length,
+    alreadyMatched,
+    toAdd,
+    toClose
+  };
+}
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -205,6 +390,19 @@ const state = {
       date: getTodayYmd()
     },
     saving: false,
+    error: null
+  },
+  reconcile: {
+    open: false,
+    fileName: '',
+    sheetName: '',
+    availableSheets: [],
+    workbook: null,
+    parsedSheet: null, // { headers, dataRows, guessed, headerRowNumber }
+    colConfig: { serialCol: 0, prefixCol: -1, individualCol: -1 },
+    preview: null, // { excelCount, hmcCount, alreadyMatched, toAdd, toClose }
+    syncing: false,
+    syncResult: null, // { createdCount, updatedToHmcCount, closedCount, excelCount, actualHmcCount, exactMatch }
     error: null
   }
 };
@@ -758,6 +956,9 @@ export function render() {
           <button id="eg-btn-export" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs">
             <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera Excel
           </button>
+          <button id="eg-btn-reconcile" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 hover:bg-emerald-500/25 text-emerald-200 font-semibold text-xs">
+            <i class="fa-solid fa-arrows-rotate mr-1.5"></i>Stäm av mot Excel
+          </button>
           <button id="eg-btn-logout" type="button" class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-rose-500/15 hover:border-rose-500/40 text-zinc-300 hover:text-rose-200 text-xs font-semibold">
             Logga ut
           </button>
@@ -840,6 +1041,7 @@ export function render() {
       </div>
     </div>
     ${renderModal()}
+    ${renderReconcileModal()}
   `;
 
   bindEvents();
@@ -1024,6 +1226,416 @@ function bindEvents() {
       submitCaseModal();
     };
   }
+
+  // Reconcile modal bindings
+  const reconcileBtn = document.getElementById('eg-btn-reconcile');
+  if (reconcileBtn) reconcileBtn.onclick = openReconcileModal;
+
+  const recBackdrop = document.getElementById('eg-rec-backdrop');
+  if (recBackdrop) {
+    recBackdrop.onclick = e => {
+      if (e.target === recBackdrop && !state.reconcile.syncing) closeReconcileModal();
+    };
+  }
+  const recClose = document.getElementById('eg-rec-close');
+  if (recClose) recClose.onclick = () => { if (!state.reconcile.syncing) closeReconcileModal(); };
+  const recCancel = document.getElementById('eg-rec-cancel');
+  if (recCancel) recCancel.onclick = () => { if (!state.reconcile.syncing) closeReconcileModal(); };
+
+  const recFileInput = document.getElementById('eg-rec-file-input');
+  if (recFileInput) {
+    recFileInput.onchange = e => {
+      if (e.target.files && e.target.files[0]) {
+        handleReconcileFile(e.target.files[0]);
+        e.target.value = '';
+      }
+    };
+  }
+
+  const recSheetSel = document.getElementById('eg-rec-sheet');
+  if (recSheetSel) {
+    recSheetSel.onchange = e => loadReconcileSheet(e.target.value);
+  }
+
+  const bindRecCol = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.onchange = e => {
+        state.reconcile.colConfig[key] = parseInt(e.target.value, 10);
+        recomputeReconcilePreview();
+        render();
+      };
+    }
+  };
+  bindRecCol('eg-rec-col-serial', 'serialCol');
+  bindRecCol('eg-rec-col-prefix', 'prefixCol');
+  bindRecCol('eg-rec-col-individual', 'individualCol');
+
+  rootEl.querySelectorAll('.eg-rec-add-action').forEach(sel => {
+    sel.onchange = e => {
+      const id = sel.getAttribute('data-id');
+      const item = state.reconcile.preview?.toAdd.find(x => x.id === id);
+      if (item) {
+        item.action = e.target.value;
+        render();
+      }
+    };
+  });
+
+  rootEl.querySelectorAll('.eg-rec-close-cb').forEach(cb => {
+    cb.onchange = e => {
+      const id = cb.getAttribute('data-id');
+      const item = state.reconcile.preview?.toClose.find(x => x.id === id);
+      if (item) {
+        item.checked = Boolean(e.target.checked);
+        render();
+      }
+    };
+  });
+
+  const recExecuteBtn = document.getElementById('eg-rec-execute');
+  if (recExecuteBtn) {
+    recExecuteBtn.onclick = executeReconcileSync;
+  }
+}
+
+// ==================== STÄM AV MOT EXCEL (UI & SYNKNING) ====================
+function openReconcileModal() {
+  state.reconcile = {
+    open: true,
+    fileName: '',
+    sheetName: '',
+    availableSheets: [],
+    workbook: null,
+    parsedSheet: null,
+    colConfig: { serialCol: 0, prefixCol: -1, individualCol: -1 },
+    preview: null,
+    syncing: false,
+    syncResult: null,
+    error: null
+  };
+  render();
+}
+
+function closeReconcileModal() {
+  state.reconcile.open = false;
+  render();
+}
+
+function recomputeReconcilePreview() {
+  const rec = state.reconcile;
+  if (!rec.parsedSheet) {
+    rec.preview = null;
+    return;
+  }
+  const entries = buildExcelReconcileEntries(rec.parsedSheet.dataRows, rec.colConfig);
+  rec.preview = computeExcelReconciliation(entries, state.cases);
+  rec.syncResult = null;
+}
+
+function loadReconcileSheet(sheetName) {
+  const rec = state.reconcile;
+  if (!rec.workbook || !sheetName) return;
+  try {
+    const sheet = rec.workbook.Sheets[sheetName];
+    const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+    const parsed = detectReconcileColumns(rows);
+    rec.sheetName = sheetName;
+    rec.parsedSheet = parsed;
+    rec.colConfig = { ...parsed.guessed };
+    rec.error = null;
+    recomputeReconcilePreview();
+    render();
+  } catch (err) {
+    rec.error = err?.message || 'Kunde inte läsa kalkylbladet.';
+    render();
+  }
+}
+
+async function handleReconcileFile(file) {
+  const rec = state.reconcile;
+  rec.error = null;
+  rec.syncResult = null;
+  try {
+    if (typeof window.XLSX === 'undefined') {
+      throw new Error('Excel-biblioteket (XLSX) är inte laddat.');
+    }
+    const buffer = await file.arrayBuffer();
+    const wb = window.XLSX.read(buffer, { type: 'array', codepage: 65001 });
+    if (!wb.SheetNames || wb.SheetNames.length === 0) {
+      throw new Error('Excel-filen innehåller inga kalkylblad.');
+    }
+    rec.workbook = wb;
+    rec.fileName = file.name;
+    rec.availableSheets = wb.SheetNames;
+    loadReconcileSheet(wb.SheetNames[0]);
+  } catch (err) {
+    rec.error = err?.message || 'Kunde inte läsa in Excel-filen.';
+    render();
+  }
+}
+
+async function executeReconcileSync() {
+  const rec = state.reconcile;
+  if (!state.user || !rec.preview || rec.syncing) return;
+
+  rec.syncing = true;
+  rec.error = null;
+  render();
+
+  const today = getTodayYmd();
+  let createdCount = 0;
+  let updatedToHmcCount = 0;
+  let closedCount = 0;
+
+  try {
+    // 1. Lägg till nya eller uppdatera befintliga med annan status till "Tillbakalämnad till Hmc"
+    for (const item of rec.preview.toAdd) {
+      if (item.action === 'SKIP') continue;
+      if (item.action === 'UPDATE_EXISTING' && item.otherStatusCase) {
+        await updateDoc(doc(evondosDb, WARRANTY_COLLECTION, item.otherStatusCase.id), {
+          status: HMC_STATUS,
+          updatedAt: serverTimestamp(),
+          updatedBy: state.user.uid
+        });
+        updatedToHmcCount += 1;
+      } else if (item.action === 'CREATE_NEW') {
+        const payload = buildCreatePayload(
+          {
+            prefix: item.entry.prefix,
+            serialNumber: item.entry.serialNumber,
+            individualNumber: item.entry.individualNumber,
+            status: HMC_STATUS,
+            description: '',
+            date: today
+          },
+          state.user.uid,
+          serverTimestamp()
+        );
+        await addDoc(collection(evondosDb, WARRANTY_COLLECTION), payload);
+        createdCount += 1;
+      }
+    }
+
+    // 2. Ändra ärenden som saknas i Excel till "Avslutad ärende"
+    for (const item of rec.preview.toClose) {
+      if (!item.checked) continue;
+      await updateDoc(doc(evondosDb, WARRANTY_COLLECTION, item.existingCase.id), {
+        status: CLOSED_STATUS,
+        updatedAt: serverTimestamp(),
+        updatedBy: state.user.uid
+      });
+      closedCount += 1;
+    }
+
+    // Räkna ut förväntat/aktuellt antal i "Tillbakalämnad till Hmc"
+    const expectedHmcCount = rec.preview.alreadyMatched.length + createdCount + updatedToHmcCount + rec.preview.toClose.filter(x => !x.checked).length;
+    const liveHmcCount = state.cases.filter(c => c.status === HMC_STATUS).length;
+    const actualHmcCount = Math.max(liveHmcCount, expectedHmcCount);
+
+    rec.syncing = false;
+    rec.syncResult = {
+      createdCount,
+      updatedToHmcCount,
+      closedCount,
+      excelCount: rec.preview.excelCount,
+      actualHmcCount,
+      exactMatch: actualHmcCount === rec.preview.excelCount
+    };
+
+    if (typeof window.showToast === 'function') {
+      window.showToast('Synkning klar!');
+    }
+    render();
+  } catch (err) {
+    rec.syncing = false;
+    rec.error = err?.message || 'Ett fel uppstod vid synkning mot Firestore.';
+    render();
+  }
+}
+
+function renderReconcileModal() {
+  const rec = state.reconcile;
+  if (!rec.open) return '';
+
+  const p = rec.preview;
+  const headers = rec.parsedSheet ? rec.parsedSheet.headers : [];
+
+  const colSelectorsHtml = rec.parsedSheet ? `
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[#111114] border border-[#27272c]">
+      <div>
+        <label for="eg-rec-col-serial" class="block text-[11px] font-semibold text-zinc-400 mb-1">Prefix+Serienummer / Serienr</label>
+        <select id="eg-rec-col-serial" class="w-full px-2.5 py-1.5 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+          ${headers.map(h => `<option value="${h.index}" ${rec.colConfig.serialCol === h.index ? 'selected' : ''}>${escapeHtml(h.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label for="eg-rec-col-prefix" class="block text-[11px] font-semibold text-zinc-400 mb-1">Separat Prefix (valfri)</label>
+        <select id="eg-rec-col-prefix" class="w-full px-2.5 py-1.5 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+          <option value="-1" ${rec.colConfig.prefixCol === -1 ? 'selected' : ''}>(Ingår i serienr / ingen)</option>
+          ${headers.map(h => `<option value="${h.index}" ${rec.colConfig.prefixCol === h.index ? 'selected' : ''}>${escapeHtml(h.label)}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label for="eg-rec-col-individual" class="block text-[11px] font-semibold text-zinc-400 mb-1">Individnummer (valfri)</label>
+        <select id="eg-rec-col-individual" class="w-full px-2.5 py-1.5 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+          <option value="-1" ${rec.colConfig.individualCol === -1 ? 'selected' : ''}>(Ingen)</option>
+          ${headers.map(h => `<option value="${h.index}" ${rec.colConfig.individualCol === h.index ? 'selected' : ''}>${escapeHtml(h.label)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  ` : '';
+
+  const previewHtml = p ? `
+    <div class="space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+          <div class="text-[11px] font-semibold text-emerald-300">Redan matchar</div>
+          <div class="text-xl font-bold font-mono text-zinc-100 mt-0.5">${p.alreadyMatched.length} st</div>
+        </div>
+        <div class="p-3 rounded-xl bg-sky-500/10 border border-sky-500/30">
+          <div class="text-[11px] font-semibold text-sky-300">Saknas i "${escapeHtml(HMC_STATUS)}"</div>
+          <div class="text-xl font-bold font-mono text-zinc-100 mt-0.5">${p.toAdd.length} st</div>
+        </div>
+        <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+          <div class="text-[11px] font-semibold text-amber-300">Saknas i Excel → Avslutad</div>
+          <div class="text-xl font-bold font-mono text-zinc-100 mt-0.5">${p.toClose.length} st</div>
+        </div>
+      </div>
+
+      <!-- Lista 1: Redan matchar -->
+      <div class="rounded-xl bg-[#111114] border border-emerald-500/25 overflow-hidden">
+        <div class="px-3.5 py-2 bg-emerald-500/10 border-b border-emerald-500/20 text-xs font-bold text-emerald-300">
+          1. Redan matchar (${p.alreadyMatched.length})
+        </div>
+        <div class="max-h-36 overflow-y-auto custom-scrollbar divide-y divide-[#27272c]/60 text-xs">
+          ${p.alreadyMatched.length === 0
+            ? '<div class="p-3 text-zinc-500">Inga matchande ärenden.</div>'
+            : p.alreadyMatched.map(x => `
+                <div class="px-3.5 py-1.5 flex items-center justify-between gap-2">
+                  <span class="font-mono text-zinc-200">${escapeHtml(x.entry.displayCode)}</span>
+                  <span class="text-zinc-400 font-mono">${escapeHtml(x.entry.individualNumber || x.existingCase.individualNumber || '–')}</span>
+                </div>
+              `).join('')}
+        </div>
+      </div>
+
+      <!-- Lista 2: Saknas i Tillbakalämnad till Hmc – ska läggas till -->
+      <div class="rounded-xl bg-[#111114] border border-sky-500/30 overflow-hidden">
+        <div class="px-3.5 py-2 bg-sky-500/10 border-b border-sky-500/20 text-xs font-bold text-sky-300">
+          2. Saknas i "${escapeHtml(HMC_STATUS)}" – ska läggas till (${p.toAdd.length})
+        </div>
+        <div class="max-h-56 overflow-y-auto custom-scrollbar divide-y divide-[#27272c]/60 text-xs">
+          ${p.toAdd.length === 0
+            ? '<div class="p-3 text-zinc-500">Alla rader i Excel finns redan i denna status.</div>'
+            : p.toAdd.map(x => `
+                <div class="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 ${x.otherStatusCase ? 'bg-amber-500/5' : ''}">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-mono font-bold text-zinc-100">${escapeHtml(x.entry.displayCode)}</span>
+                      ${x.entry.individualNumber ? `<span class="font-mono text-zinc-400">Ind: ${escapeHtml(x.entry.individualNumber)}</span>` : ''}
+                      ${x.otherStatusCase ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">⚠ Finns redan med status: ${escapeHtml(x.otherStatusCase.status)}</span>` : ''}
+                    </div>
+                  </div>
+                  <select class="eg-rec-add-action px-2.5 py-1 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100" data-id="${escapeHtml(x.id)}">
+                    ${x.otherStatusCase ? `<option value="UPDATE_EXISTING" ${x.action === 'UPDATE_EXISTING' ? 'selected' : ''}>Uppdatera befintligt ärende (undvik dubblett)</option>` : ''}
+                    <option value="CREATE_NEW" ${x.action === 'CREATE_NEW' ? 'selected' : ''}>Skapa nytt ärende (addDoc)</option>
+                    <option value="SKIP" ${x.action === 'SKIP' ? 'selected' : ''}>Hoppa över</option>
+                  </select>
+                </div>
+              `).join('')}
+        </div>
+      </div>
+
+      <!-- Lista 3: Saknas i Excel – ska ändras till Avslutad ärende -->
+      <div class="rounded-xl bg-[#111114] border border-amber-500/30 overflow-hidden">
+        <div class="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/20 text-xs font-bold text-amber-300">
+          3. Saknas i Excel – ska ändras till "${escapeHtml(CLOSED_STATUS)}" (${p.toClose.length})
+        </div>
+        <div class="max-h-48 overflow-y-auto custom-scrollbar divide-y divide-[#27272c]/60 text-xs">
+          ${p.toClose.length === 0
+            ? '<div class="p-3 text-zinc-500">Inga övertaliga ärenden att avsluta.</div>'
+            : p.toClose.map(x => `
+                <label class="px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer hover:bg-[#1f1f24]/60">
+                  <span class="flex items-center gap-2.5">
+                    <input type="checkbox" class="eg-rec-close-cb rounded" data-id="${escapeHtml(x.id)}" ${x.checked ? 'checked' : ''} />
+                    <span class="font-mono font-bold text-zinc-100">${escapeHtml((x.existingCase.prefix || '') + (x.existingCase.serialNumber || ''))}</span>
+                    ${x.existingCase.individualNumber ? `<span class="font-mono text-zinc-400">Ind: ${escapeHtml(x.existingCase.individualNumber)}</span>` : ''}
+                  </span>
+                  <span class="text-zinc-500 font-mono">${escapeHtml(x.existingCase.date || '')}</span>
+                </label>
+              `).join('')}
+        </div>
+      </div>
+    </div>
+  ` : '';
+
+  const syncResultHtml = rec.syncResult ? `
+    <div class="p-4 rounded-xl border ${rec.syncResult.exactMatch ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-amber-500/15 border-amber-500/40 text-amber-200'} space-y-1.5 text-xs">
+      <div class="font-bold text-sm">
+        ${rec.syncResult.exactMatch
+          ? `✅ Bekräftat: Antalet i "${escapeHtml(HMC_STATUS)}" (${rec.syncResult.actualHmcCount} st) matchar antalet rader i Excel (${rec.syncResult.excelCount} st) exakt!`
+          : `⚠️ Synkning utförd: "${escapeHtml(HMC_STATUS)}" har nu ${rec.syncResult.actualHmcCount} st (Excel har ${rec.syncResult.excelCount} st).`}
+      </div>
+      <div>
+        Tillagda (addDoc): <strong>${rec.syncResult.createdCount}</strong> ·
+        Uppdaterade till Hmc (updateDoc): <strong>${rec.syncResult.updatedToHmcCount}</strong> ·
+        Avslutade (updateDoc): <strong>${rec.syncResult.closedCount}</strong>
+      </div>
+    </div>
+  ` : '';
+
+  return `
+    <div id="eg-rec-backdrop" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl bg-[#151519] border border-[#27272c] shadow-2xl overflow-hidden" role="dialog" aria-modal="true">
+        <div class="px-5 py-4 bg-[#111114] border-b border-[#27272c] flex items-center justify-between shrink-0">
+          <div>
+            <h3 class="text-base font-bold text-zinc-100">Stäm av mot Excel (${escapeHtml(HMC_STATUS)})</h3>
+            <p class="text-xs text-zinc-400">Excel-filen är facit. Inget skrivs till Firestore förrän du klickar på "Verkställ synkning".</p>
+          </div>
+          <button id="eg-rec-close" type="button" class="w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-[#1f1f24] flex items-center justify-center">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto custom-scrollbar space-y-4 flex-1">
+          ${rec.error ? `<div class="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200">${escapeHtml(rec.error)}</div>` : ''}
+
+          <div class="flex flex-wrap items-center gap-3 p-3.5 rounded-xl bg-[#111114] border border-[#27272c]">
+            <label class="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs cursor-pointer">
+              <i class="fa-solid fa-upload mr-1.5"></i>Välj Excel-fil (.xlsx / .csv)
+              <input id="eg-rec-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            </label>
+            ${rec.fileName ? `<span class="text-xs font-mono text-emerald-300 font-semibold">${escapeHtml(rec.fileName)} (${p ? p.excelCount : 0} rader)</span>` : '<span class="text-xs text-zinc-400">Ingen fil vald ännu</span>'}
+            ${rec.availableSheets.length > 1 ? `
+              <div class="flex items-center gap-1.5 ml-auto">
+                <label for="eg-rec-sheet" class="text-xs text-zinc-400">Blad:</label>
+                <select id="eg-rec-sheet" class="px-2.5 py-1 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+                  ${rec.availableSheets.map(s => `<option value="${escapeHtml(s)}" ${s === rec.sheetName ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+          </div>
+
+          ${colSelectorsHtml}
+          ${syncResultHtml}
+          ${previewHtml}
+        </div>
+
+        <div class="px-5 py-3.5 bg-[#111114] border-t border-[#27272c] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div class="text-xs text-zinc-400">
+            ${p ? `Excel: <strong class="font-mono text-zinc-200">${p.excelCount}</strong> rader · Nuvarande "${escapeHtml(HMC_STATUS)}": <strong class="font-mono text-zinc-200">${p.hmcCount}</strong> st` : ''}
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="eg-rec-cancel" type="button" ${rec.syncing ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-[#151519] border border-[#27272c] text-xs text-zinc-300 hover:bg-[#1f1f24]">Stäng</button>
+            <button id="eg-rec-execute" type="button" ${(!p || rec.syncing || Boolean(rec.syncResult)) ? 'disabled' : ''} class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs disabled:opacity-40">
+              ${rec.syncing ? 'Synkar till Firestore...' : 'Verkställ synkning'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function setPage(p) {
