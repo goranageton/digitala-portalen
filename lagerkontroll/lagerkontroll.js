@@ -787,13 +787,14 @@
       match: 0,
       onlyA: 0,
       onlyB: 0,
+      unmatched: 0,
       fieldDiff: 0,
       deviations: 0
     };
     records.forEach(function (r) {
       if (r.status === 'MATCH') counts.match += 1;
-      else if (r.status === 'ONLY_A') { counts.onlyA += 1; counts.deviations += 1; }
-      else if (r.status === 'ONLY_B') { counts.onlyB += 1; counts.deviations += 1; }
+      else if (r.status === 'ONLY_A') { counts.onlyA += 1; counts.unmatched += 1; counts.deviations += 1; }
+      else if (r.status === 'ONLY_B') { counts.onlyB += 1; counts.unmatched += 1; counts.deviations += 1; }
       else if (r.status === 'FIELD_DIFF') { counts.fieldDiff += 1; counts.deviations += 1; }
     });
 
@@ -919,6 +920,7 @@
 
     const allRows = cmpResult.records.map(toRow);
     const devRows = cmpResult.records.filter(function (r) { return r.status !== 'MATCH'; }).map(toRow);
+    const unmatchedRows = cmpResult.records.filter(function (r) { return r.status === 'ONLY_A' || r.status === 'ONLY_B'; }).map(toRow);
     const onlyARows = cmpResult.records.filter(function (r) { return r.status === 'ONLY_A'; }).map(toRow);
     const onlyBRows = cmpResult.records.filter(function (r) { return r.status === 'ONLY_B'; }).map(toRow);
     const matchRows = cmpResult.records.filter(function (r) { return r.status === 'MATCH'; }).map(toRow);
@@ -933,6 +935,7 @@
         sheets: [
           { name: 'Sammanfattning', headers: headers, rows: allRows, colWidths: colWidths },
           { name: 'Alla avvikelser', headers: headers, rows: devRows, colWidths: colWidths },
+          { name: 'Ej matchade', headers: headers, rows: unmatchedRows, colWidths: colWidths },
           { name: 'Endast i Fil A', headers: headers, rows: onlyARows, colWidths: colWidths },
           { name: 'Endast i Fil B', headers: headers, rows: onlyBRows, colWidths: colWidths },
           { name: 'Matchade', headers: headers, rows: matchRows, colWidths: colWidths }
@@ -950,6 +953,7 @@
     [
       { name: 'Sammanfattning', rows: allRows },
       { name: 'Alla avvikelser', rows: devRows },
+      { name: 'Ej matchade', rows: unmatchedRows },
       { name: 'Endast i Fil A', rows: onlyARows },
       { name: 'Endast i Fil B', rows: onlyBRows },
       { name: 'Matchade', rows: matchRows }
@@ -1490,6 +1494,8 @@
     let filtered = res.records;
     if (cmp.activeFilter === 'DEVIATIONS') {
       filtered = filtered.filter(function (r) { return r.status !== 'MATCH'; });
+    } else if (cmp.activeFilter === 'UNMATCHED') {
+      filtered = filtered.filter(function (r) { return r.status === 'ONLY_A' || r.status === 'ONLY_B'; });
     } else if (cmp.activeFilter === 'ONLY_A') {
       filtered = filtered.filter(function (r) { return r.status === 'ONLY_A'; });
     } else if (cmp.activeFilter === 'ONLY_B') {
@@ -1642,6 +1648,7 @@
           '<div class="lk-filter-tabs" role="tablist">' +
             '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ALL' ? 'active-all' : '') + '" data-cmp-filter="ALL">Alla (' + c.total + ')</button>' +
             '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'DEVIATIONS' ? 'active-disc' : '') + '" data-cmp-filter="DEVIATIONS">Avvikelser (' + c.deviations + ')</button>' +
+            '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'UNMATCHED' ? 'active-disc' : '') + '" data-cmp-filter="UNMATCHED">Ej matchade (' + c.unmatched + ')</button>' +
             '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_A' ? 'active-disc' : '') + '" data-cmp-filter="ONLY_A">Endast Fil A (' + c.onlyA + ')</button>' +
             '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'ONLY_B' ? 'active-warn' : '') + '" data-cmp-filter="ONLY_B">Endast Fil B (' + c.onlyB + ')</button>' +
             '<button type="button" class="lk-tab-btn lk-cmp-filter-btn ' + (cmp.activeFilter === 'FIELD_DIFF' ? 'active-warn' : '') + '" data-cmp-filter="FIELD_DIFF">Fältavvikelse (' + c.fieldDiff + ')</button>' +
@@ -1675,6 +1682,8 @@
             '<span>Fil A: <strong class="lk-mono">' + res.rowsA + '</strong></span>' +
             '<span>·</span>' +
             '<span>Fil B: <strong class="lk-mono">' + res.rowsB + '</strong></span>' +
+            '<span>·</span>' +
+            '<span>Ej matchade: <strong class="lk-mono" style="color:var(--lk-amber)">' + c.unmatched + '</strong></span>' +
             '<span>·</span>' +
             '<span>Avvikelser: <strong class="lk-mono" style="color:var(--lk-red)">' + c.deviations + '</strong></span>' +
           '</div>' +
