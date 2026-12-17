@@ -534,8 +534,10 @@
     const itemsA = fileA.items || [];
     const itemsB = fileB.items || [];
 
+    const checkIndivid = hasPopulatedField(itemsA, 'individ') && hasPopulatedField(itemsB, 'individ');
     const checkArtikel = hasPopulatedField(itemsA, 'artikel') && hasPopulatedField(itemsB, 'artikel');
-    const checkSerienr = modeKey !== 'SERIENUMMER' && hasPopulatedField(itemsA, 'serienummer') && hasPopulatedField(itemsB, 'serienummer');
+    const checkBenamning = hasPopulatedField(itemsA, 'benamning') && hasPopulatedField(itemsB, 'benamning');
+    const checkSerienr = hasPopulatedField(itemsA, 'serienummer') && hasPopulatedField(itemsB, 'serienummer');
     const checkStatus = hasPopulatedField(itemsA, 'originalStatus') && hasPopulatedField(itemsB, 'originalStatus');
 
     const mapA = new Map();
@@ -558,41 +560,56 @@
       }
     });
 
-    // In AUTO mode, if an entry in A wasn't matched by its Individ key, try matching its Serienummer against unmatched B entries
+    // Pass 1: Exact primary key matches first (order-independent so fallback never steals an exact match)
+    const pairedAKeys = new Set();
     const pairedBKeys = new Set();
     const pairs = [];
 
     mapA.forEach(function (entryA, keyA) {
-      let entryB = mapB.get(keyA);
-      let matchedKeyB = entryB ? keyA : null;
+      if (mapB.has(keyA)) {
+        pairedAKeys.add(keyA);
+        pairedBKeys.add(keyA);
+        pairs.push({ entryA: entryA, entryB: mapB.get(keyA), matchedVia: entryA.info.source });
+      }
+    });
 
-      if (!entryB && modeKey === 'AUTO' && !entryA.info.missingKey) {
+    // Pass 2: In AUTO mode, match remaining unmatched A entries against remaining unmatched B entries via Serienummer
+    mapA.forEach(function (entryA, keyA) {
+      if (pairedAKeys.has(keyA)) return;
+      let entryB = null;
+      let matchedKeyB = null;
+
+      if (modeKey === 'AUTO' && !entryA.info.missingKey) {
         const serA = cleanCompareToken(entryA.rows[0].serienummer).toLowerCase();
-        if (serA && mapB.has(serA) && !pairedBKeys.has(serA)) {
-          entryB = mapB.get(serA);
-          matchedKeyB = serA;
-        } else {
-          // Also check if any unmatched B row has matching serienummer
-          mapB.forEach(function (candB, keyB) {
-            if (entryB || pairedBKeys.has(keyB) || candB.info.missingKey) return;
-            const serB = cleanCompareToken(candB.rows[0].serienummer).toLowerCase();
-            if (serA && serB && serA === serB) {
-              entryB = candB;
-              matchedKeyB = keyB;
-            }
-          });
+        if (serA) {
+          if (mapB.has(serA) && !pairedBKeys.has(serA)) {
+            entryB = mapB.get(serA);
+            matchedKeyB = serA;
+          } else {
+            mapB.forEach(function (candB, keyB) {
+              if (entryB || pairedBKeys.has(keyB) || candB.info.missingKey) return;
+              const serB = cleanCompareToken(candB.rows[0].serienummer).toLowerCase();
+              if (serB && serA === serB) {
+                entryB = candB;
+                matchedKeyB = keyB;
+              }
+            });
+          }
         }
       }
 
       if (matchedKeyB) {
+        pairedAKeys.add(keyA);
         pairedBKeys.add(matchedKeyB);
+        pairs.push({ entryA: entryA, entryB: entryB, matchedVia: 'Serienummer' });
+      } else {
+        pairs.push({ entryA: entryA, entryB: null, matchedVia: entryA.info.source });
       }
-      pairs.push({ entryA: entryA, entryB: entryB || null });
     });
 
     mapB.forEach(function (entryB, keyB) {
       if (!pairedBKeys.has(keyB)) {
-        pairs.push({ entryA: null, entryB: entryB });
+        pairs.push({ entryA: null, entryB: entryB, matchedVia: entryB.info.source });
       }
     });
 
@@ -605,7 +622,7 @@
       const dupB = bRows.length > 1 ? bRows.length : 0;
 
       const keyLabel = (pair.entryA && pair.entryA.info.label) || (pair.entryB && pair.entryB.info.label) || '-';
-      const keySource = (pair.entryA && pair.entryA.info.source) || (pair.entryB && pair.entryB.info.source) || '-';
+      const keySource = pair.matchedVia || (pair.entryA && pair.entryA.info.source) || (pair.entryB && pair.entryB.info.source) || '-';
 
       if (itemA && !itemB) {
         return {
@@ -645,8 +662,22 @@
         };
       }
 
-      // Exists in both A and B
+      // Exists in both A and B — check ALL populated fields
       const diffs = [];
+      if (checkIndivid) {
+        const aInd = cleanCompareToken(itemA.individ);
+        const bInd = cleanCompareToken(itemB.individ);
+        if (aInd.toLowerCase() !== bInd.toLowerCase()) {
+          diffs.push({ field: 'Individ', valA: itemA.individ || '-', valB: itemB.individ || '-' });
+        }
+      }
+      if (checkBenamning) {
+        const aBen = cleanCompareToken(itemA.benamning);
+        const bBen = cleanCompareToken(itemB.benamning);
+        if (aBen.toLowerCase() !== bBen.toLowerCase()) {
+          diffs.push({ field: 'Benämning', valA: itemA.benamning || '-', valB: itemB.benamning || '-' });
+        }
+      }
       if (checkArtikel) {
         const aArt = cleanCompareToken(itemA.artikel);
         const bArt = cleanCompareToken(itemB.artikel);
@@ -800,6 +831,8 @@
       'Resultat',
       'Individ / Nyckel',
       'Matchad via',
+      'Individ (Fil A)',
+      'Individ (Fil B)',
       'Benämning',
       'Artikel (Fil A)',
       'Artikel (Fil B)',
@@ -809,13 +842,15 @@
       'Status (Fil B)',
       'Avvikelse / Detalj'
     ];
-    const colWidths = [18, 20, 14, 34, 16, 16, 20, 20, 18, 18, 38];
+    const colWidths = [18, 20, 14, 18, 18, 34, 16, 16, 20, 20, 18, 18, 40];
 
     function toRow(r) {
       return [
         r.statusLabel,
         r.keyLabel,
         r.keySource,
+        r.itemA ? cleanCellValue(r.itemA.individ) : '-',
+        r.itemB ? cleanCellValue(r.itemB.individ) : '-',
         r.benamning,
         r.itemA ? cleanCellValue(r.itemA.artikel) : '-',
         r.itemB ? cleanCellValue(r.itemB.artikel) : '-',
@@ -1496,6 +1531,8 @@
         ? 'lk-badge-diff'
         : 'lk-badge-match';
 
+      const indDiff = r.diffs.some(function (d) { return d.field === 'Individ'; });
+      const benDiff = r.diffs.some(function (d) { return d.field === 'Benämning'; });
       const artDiff = r.diffs.some(function (d) { return d.field === 'Artikel'; });
       const serDiff = r.diffs.some(function (d) { return d.field === 'Serienr'; });
 
@@ -1508,13 +1545,19 @@
               : '') +
           '</td>' +
           '<td>' +
-            '<div class="lk-copy-cell">' +
-              '<span class="lk-mono" style="font-weight:700">' + escapeHtml(r.keyLabel) + '</span>' +
-              renderCopyButton(r.keyLabel, 'Kopiera nyckel') +
-            '</div>' +
+            (indDiff
+              ? renderCompareFieldPair(r.itemA ? r.itemA.individ : '-', r.itemB ? r.itemB.individ : '-', true)
+              : '<div class="lk-copy-cell">' +
+                  '<span class="lk-mono" style="font-weight:700">' + escapeHtml(r.keyLabel) + '</span>' +
+                  renderCopyButton(r.keyLabel, 'Kopiera nyckel') +
+                '</div>') +
             '<div style="font-size:0.7rem;color:var(--lk-text-dim)">via ' + escapeHtml(r.keySource) + '</div>' +
           '</td>' +
-          '<td style="max-width:260px">' + escapeHtml(r.benamning) + '</td>' +
+          '<td style="max-width:260px">' +
+            (benDiff
+              ? renderCompareFieldPair(r.itemA ? r.itemA.benamning : '-', r.itemB ? r.itemB.benamning : '-', true)
+              : escapeHtml(r.benamning)) +
+          '</td>' +
           '<td>' + renderCompareFieldPair(r.itemA ? r.itemA.artikel : '-', r.itemB ? r.itemB.artikel : '-', artDiff) + '</td>' +
           '<td>' + renderCompareFieldPair(r.itemA ? r.itemA.serienummer : '-', r.itemB ? r.itemB.serienummer : '-', serDiff) + '</td>' +
           '<td style="font-size:0.8125rem;color:' + (r.status === 'MATCH' ? 'var(--lk-text-muted)' : 'var(--lk-text-main)') + '">' + escapeHtml(r.detail) + '</td>' +
