@@ -17,7 +17,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const evondosFirebaseConfig = {
-  apiKey: 'AIzaSyA_6nJ8bPiiZ5tdTsZP-FaIkYl1R7Kc3YY',
+  apiKey: 'AIzaSyA_6nJ8bPiiZ5tdTsZP-FaIkYllR7Kc3YY',
   authDomain: 'evondos-garantiflode.firebaseapp.com',
   projectId: 'evondos-garantiflode',
   storageBucket: 'evondos-garantiflode.firebasestorage.app',
