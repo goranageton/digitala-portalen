@@ -43,6 +43,7 @@
     loading: false,
     supabaseStatus: 'idle', // 'idle' | 'ok' | 'offline' | 'error'
     supabaseError: '',
+    lastSyncLabel: '',
     undoStack: null, // { item, timerId }
     editingId: null,
     formOpen: false,
@@ -103,15 +104,24 @@
   }
 
   // ==================== SUPABASE SYNK ====================
-  async function loadFromSupabase() {
+  function formatHHMM(d = new Date()) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  async function loadFromSupabase(isManual = false) {
     const client = window.portalSupabaseClient;
     if (!client) {
+      state.loading = false;
       state.supabaseStatus = 'offline';
       state.supabaseError = 'Supabase-klient ej initierad';
+      state.lastSyncLabel = '';
       render();
+      if (isManual) window.showToast?.('Supabase-klient ej initierad.', true);
       return false;
     }
     state.loading = true;
+    state.supabaseError = '';
+    render();
     try {
       const { data, error } = await client
         .from('inventory_state')
@@ -122,12 +132,15 @@
       if (error) {
         state.supabaseStatus = 'error';
         state.supabaseError = error.message || 'Kunde inte läsa Pågående Aktiviteter från Supabase.';
+        state.lastSyncLabel = '';
         render();
         notifyCrossCheckListeners();
+        if (isManual) window.showToast?.('Synkfel: ' + state.supabaseError, true);
         return false;
       }
       state.supabaseStatus = 'ok';
       state.supabaseError = '';
+      state.lastSyncLabel = `Synkad ${formatHHMM()}`;
       if (data && data.payload && Array.isArray(data.payload.items)) {
         const cloudTs = String(data.payload.updatedAt || '');
         if (!state.updatedAt || !cloudTs || cloudTs >= state.updatedAt) {
@@ -138,13 +151,16 @@
       }
       render();
       notifyCrossCheckListeners();
+      if (isManual) window.showToast?.(state.lastSyncLabel);
       return true;
     } catch (err) {
       state.loading = false;
       state.supabaseStatus = 'error';
       state.supabaseError = err?.message || 'Nätverksfel mot Supabase.';
+      state.lastSyncLabel = '';
       render();
       notifyCrossCheckListeners();
+      if (isManual) window.showToast?.('Synkfel: ' + state.supabaseError, true);
       return false;
     }
   }
@@ -477,13 +493,21 @@
               </div>
               <p class="text-xs text-zinc-400">
                 Service- och garantiaktiviteter med automatisk korskoll mot Lager 81 (Rekond).
-                ${state.supabaseStatus === 'error' ? `<span class="text-rose-300 ml-1">· ⚠️ ${esc(state.supabaseError)}</span>` : ''}
+                ${state.loading
+                  ? '<span class="text-amber-300 ml-1">· <i class="fa-solid fa-spinner fa-spin mr-1"></i>Synkar...</span>'
+                  : (state.supabaseStatus === 'error' || state.supabaseStatus === 'offline')
+                    ? `<span class="text-rose-300 ml-1">· ⚠️ ${esc(state.supabaseError)}</span>`
+                    : state.lastSyncLabel
+                      ? `<span class="text-emerald-300 ml-1">· ✓ ${esc(state.lastSyncLabel)}</span>`
+                      : ''}
               </p>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button id="akt-btn-sync" type="button" class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-300 text-xs font-semibold cursor-pointer">
-              <i class="fa-solid fa-arrows-rotate mr-1.5 ${state.loading ? 'fa-spin' : ''}"></i>Synka
+          <div class="relative z-10 flex flex-wrap items-center gap-2 pointer-events-auto">
+            <button id="akt-btn-sync" type="button" onclick="window.portalAktiviteter.syncNow()" ${state.loading ? 'disabled' : ''}
+              class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] disabled:opacity-60 text-zinc-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-rotate ${state.loading ? 'fa-spin text-amber-300' : ''}"></i>
+              <span>${state.loading ? 'Synkar...' : (state.lastSyncLabel || 'Synka')}</span>
             </button>
             <button id="akt-btn-new" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs cursor-pointer">
               <i class="fa-solid fa-plus mr-1.5"></i>Ny aktivitet
@@ -651,8 +675,7 @@
       };
     }
 
-    const syncBtn = document.getElementById('akt-btn-sync');
-    if (syncBtn) syncBtn.onclick = () => loadFromSupabase();
+    // #akt-btn-sync använder onclick="window.portalAktiviteter.syncNow()" direkt i HTML
 
     const undoBtn = document.getElementById('akt-btn-undo');
     if (undoBtn) undoBtn.onclick = undoRemoveActivity;
@@ -704,9 +727,12 @@
   window.portalAktiviteter = {
     init,
     render,
+    syncNow() {
+      return loadFromSupabase(true);
+    },
     onTabActivated() {
       render();
-      loadFromSupabase();
+      loadFromSupabase(false);
     },
     onCloudInventoryChange() {
       loadFromSupabase();
