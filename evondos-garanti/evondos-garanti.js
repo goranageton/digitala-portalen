@@ -1020,16 +1020,32 @@ export function render() {
                 </thead>
                 <tbody class="divide-y divide-[#27272c]/70 text-xs">
                   ${paged.slice.map(c => {
+                    const fullSerial = String((c.prefix || '') + (c.serialNumber || '')).trim();
+                    const indNr = String(c.individualNumber || '').trim();
                     const inLager81 = c.status === 'Inväntar från kund' &&
-                      window.portalAktivitetKorskoll?.isInLager81?.(c.individualNumber, c.serialNumber, (c.prefix || '') + (c.serialNumber || ''));
+                      window.portalAktivitetKorskoll?.isInLager81?.(c.individualNumber, c.serialNumber, fullSerial);
                     return `
                     <tr class="hover:bg-[#1f1f24]/60 ${inLager81 ? 'bg-amber-500/5' : ''}">
                       <td class="px-4 py-2.5 font-mono font-bold text-zinc-100 whitespace-nowrap">
-                        ${escapeHtml((c.prefix || '') + (c.serialNumber || '')) || '–'}
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>${escapeHtml(fullSerial) || '–'}</span>
+                          ${fullSerial && fullSerial !== '-' ? `
+                            <button type="button" class="eg-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${escapeHtml(fullSerial)}" title="Kopiera serienummer">
+                              <i class="fa-regular fa-copy text-[11px]"></i>
+                            </button>
+                          ` : ''}
+                        </div>
                       </td>
                       <td class="px-4 py-2.5 font-mono text-zinc-300 whitespace-nowrap">
-                        <div>${escapeHtml(c.individualNumber || '–')}</div>
-                        ${inLager81 ? '<span class="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">📍 Finns på Lager 81</span>' : ''}
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>${escapeHtml(indNr) || '–'}</span>
+                          ${indNr && indNr !== '-' ? `
+                            <button type="button" class="eg-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${escapeHtml(indNr)}" title="Kopiera individnummer">
+                              <i class="fa-regular fa-copy text-[11px]"></i>
+                            </button>
+                          ` : ''}
+                        </div>
+                        ${inLager81 ? '<div><span class="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">📍 Finns på Lager 81</span></div>' : ''}
                       </td>
                       <td class="px-4 py-2.5">${renderStatusBadge(c.status)}</td>
                       <td class="px-4 py-2.5 text-zinc-300 max-w-xs truncate" title="${escapeHtml(c.description || '')}">${escapeHtml(c.description || '–')}</td>
@@ -1188,6 +1204,42 @@ function bindEvents() {
       render();
     };
   }
+
+  rootEl.querySelectorAll('.eg-btn-copy').forEach(btn => {
+    btn.onclick = async e => {
+      e.stopPropagation();
+      e.preventDefault();
+      const val = btn.getAttribute('data-copy') || '';
+      if (!val) return;
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(val);
+          ok = true;
+        }
+      } catch (_) {}
+      if (!ok) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = val;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) {}
+      }
+      if (ok) {
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fa-solid fa-check text-[11px] text-emerald-300"></i>';
+        window.showToast?.(`Kopierat: ${val}`);
+        setTimeout(() => {
+          btn.innerHTML = origHtml;
+        }, 1500);
+      }
+    };
+  });
 
   rootEl.querySelectorAll('.eg-btn-edit').forEach(btn => {
     btn.onclick = () => {
