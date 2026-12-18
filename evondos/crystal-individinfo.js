@@ -361,6 +361,7 @@
       skrotningskod: 'ALL',
       hideByteAvArtnr: false,
       skrotPeriod: 'ALL', // YYYY or YYYY-MM
+      artikel: 'ALL',
       individstatus: 'ALL',
       artikelstatus: 'ALL',
       isokod: 'ALL',
@@ -444,6 +445,7 @@
     if (f.skrotPeriod !== 'ALL') {
       list = list.filter(r => f.skrotPeriod.length === 4 ? r.skrotYear === f.skrotPeriod : r.skrotMonth === f.skrotPeriod);
     }
+    if (f.artikel !== 'ALL') list = list.filter(r => (r.artikel || '–') === f.artikel);
     if (f.individstatus !== 'ALL') list = list.filter(r => (r.individstatus || '–') === f.individstatus);
     if (f.artikelstatus !== 'ALL') list = list.filter(r => (r.artikelstatus || '–') === f.artikelstatus);
     if (f.isokod !== 'ALL') list = list.filter(r => (r.isokod || '–') === f.isokod);
@@ -476,46 +478,18 @@
     });
   }
 
-  function computeStats(enriched) {
+  function computeStats(enriched, selectedArtikel = 'ALL') {
     const total = enriched.length;
-    const scrapped = enriched.filter(r => r.isScrapped);
-    const activeCount = total - scrapped.length;
-    const scrappedThisYear = scrapped.filter(r => r.scrappedThisYear).length;
-    const scrappedRestvarde = scrapped.reduce((s, r) => s + (r.restvarde || 0), 0);
-    const scrappedAnskaffning = scrapped.reduce((s, r) => s + (r.anskaffningsvarde || 0), 0);
+    const scrappedAll = enriched.filter(r => r.isScrapped);
+    const activeCount = total - scrappedAll.length;
+    const scrappedThisYear = scrappedAll.filter(r => r.scrappedThisYear).length;
+    const scrappedRestvarde = scrappedAll.reduce((s, r) => s + (r.restvarde || 0), 0);
+    const scrappedAnskaffning = scrappedAll.reduce((s, r) => s + (r.anskaffningsvarde || 0), 0);
     const deviations = enriched.filter(r => r.isDeviation).length;
 
-    // Fördelning per skrotningskod
-    const kodMap = new Map();
-    enriched.forEach(r => {
-      const k = r.skrotningskod || EJ_SKROTAD;
-      const prev = kodMap.get(k) || { kod: k, count: 0, restvarde: 0, anskaffningsvarde: 0 };
-      prev.count += 1;
-      prev.restvarde += r.restvarde || 0;
-      prev.anskaffningsvarde += r.anskaffningsvarde || 0;
-      kodMap.set(k, prev);
-    });
-    const bySkrotningskod = Array.from(kodMap.values()).sort((a, b) => b.count - a.count);
-
-    // Skrotning över tid (år-månad)
-    const timeMap = new Map();
-    scrapped.forEach(r => {
-      if (!r.skrotMonth) return;
-      timeMap.set(r.skrotMonth, (timeMap.get(r.skrotMonth) || 0) + 1);
-    });
-    const byMonth = Array.from(timeMap.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-18);
-
-    // Topp-artiklar & snittålder
+    // Topp-artiklar beräknas alltid på hela datasetet så användaren kan växla/toggla mellan artiklar
     const artMap = new Map();
-    let totalLifeDays = 0;
-    let lifeCount = 0;
-    scrapped.forEach(r => {
-      if (r.lifespanDays !== null) {
-        totalLifeDays += r.lifespanDays;
-        lifeCount += 1;
-      }
+    scrappedAll.forEach(r => {
       const key = r.artikel || '–';
       const prev = artMap.get(key) || { artikel: key, benamning: r.benamning || '–', count: 0, lifeDaysSum: 0, lifeDaysN: 0 };
       prev.count += 1;
@@ -526,14 +500,56 @@
       artMap.set(key, prev);
     });
     const topArticles = Array.from(artMap.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+
+    // Om en artikel är vald reagerar övriga diagram/tabeller i Statistik & Analys på den artikeln
+    const statsBase = (selectedArtikel && selectedArtikel !== 'ALL')
+      ? enriched.filter(r => (r.artikel || '–') === selectedArtikel)
+      : enriched;
+    const statsScrapped = statsBase.filter(r => r.isScrapped);
+
+    // Fördelning per skrotningskod
+    const kodMap = new Map();
+    statsBase.forEach(r => {
+      const k = r.skrotningskod || EJ_SKROTAD;
+      const prev = kodMap.get(k) || { kod: k, count: 0, restvarde: 0, anskaffningsvarde: 0 };
+      prev.count += 1;
+      prev.restvarde += r.restvarde || 0;
+      prev.anskaffningsvarde += r.anskaffningsvarde || 0;
+      kodMap.set(k, prev);
+    });
+    const bySkrotningskod = Array.from(kodMap.values()).sort((a, b) => b.count - a.count);
+
+    // Skrotning över tid (år-månad inkl. restvärde & anskaffningsvärde)
+    const timeMap = new Map();
+    statsScrapped.forEach(r => {
+      if (!r.skrotMonth) return;
+      const prev = timeMap.get(r.skrotMonth) || { ym: r.skrotMonth, count: 0, restvarde: 0, anskaffningsvarde: 0 };
+      prev.count += 1;
+      prev.restvarde += r.restvarde || 0;
+      prev.anskaffningsvarde += r.anskaffningsvarde || 0;
+      timeMap.set(r.skrotMonth, prev);
+    });
+    const byMonth = Array.from(timeMap.values())
+      .sort((a, b) => a.ym.localeCompare(b.ym))
+      .slice(-18);
+
+    // Snittålder på vald statistikbas
+    let totalLifeDays = 0;
+    let lifeCount = 0;
+    statsScrapped.forEach(r => {
+      if (r.lifespanDays !== null) {
+        totalLifeDays += r.lifespanDays;
+        lifeCount += 1;
+      }
+    });
     const avgLifeYears = lifeCount > 0 ? (totalLifeDays / lifeCount / 365.25).toFixed(1) : '–';
 
-    // ISOkod & Artikel ansvar (skrotade)
+    // ISOkod & Artikel ansvar (skrotade i vald statistikbas)
     const isoMap = new Map();
     const ansvarMap = new Map();
-    scrapped.forEach(r => {
-      const iso = r.isokod || 'Saknas';
-      const ans = r.artikelAnsvar || 'Saknas';
+    statsScrapped.forEach(r => {
+      const iso = r.isokod || '–';
+      const ans = r.artikelAnsvar || '–';
       isoMap.set(iso, (isoMap.get(iso) || 0) + 1);
       ansvarMap.set(ans, (ansvarMap.get(ans) || 0) + 1);
     });
@@ -542,8 +558,9 @@
 
     return {
       total,
-      scrappedCount: scrapped.length,
-      scrappedPct: total ? ((scrapped.length / total) * 100).toFixed(1) : '0.0',
+      statsBaseCount: statsBase.length,
+      scrappedCount: scrappedAll.length,
+      scrappedPct: total ? ((scrappedAll.length / total) * 100).toFixed(1) : '0.0',
       activeCount,
       activePct: total ? ((activeCount / total) * 100).toFixed(1) : '0.0',
       scrappedThisYear,
@@ -646,24 +663,60 @@
   }
 
   // ==================== RENDERING ====================
-  function renderStatsBlock(stats) {
+  function getActiveFilterChips() {
+    const chips = [];
+    const kpiLabels = {
+      SCRAPPED: 'Kort: Skrotade',
+      ACTIVE: 'Kort: Ej skrotade',
+      SCRAPPED_THIS_YEAR: `Kort: Skrotade i år (${new Date().getFullYear()})`,
+      RESIDUAL_SCRAPPED: 'Kort: Restvärde (skrotade)',
+      DEVIATIONS: 'Kort: Avvikelser'
+    };
+    if (state.kpiFilter !== 'ALL' && kpiLabels[state.kpiFilter]) {
+      chips.push({ key: 'kpi', label: kpiLabels[state.kpiFilter] });
+    }
+    const f = state.filters;
+    if (f.skrotningskod !== 'ALL') chips.push({ key: 'skrotningskod', label: `Skrotningskod: ${f.skrotningskod}` });
+    if (f.skrotPeriod !== 'ALL') {
+      const disp = f.skrotPeriod.length === 7 ? f.skrotPeriod.slice(2) : f.skrotPeriod;
+      chips.push({ key: 'skrotPeriod', label: `Månad/År: ${disp}` });
+    }
+    if (f.artikel !== 'ALL') chips.push({ key: 'artikel', label: `Artikel: ${f.artikel}` });
+    if (f.isokod !== 'ALL') chips.push({ key: 'isokod', label: `ISOkod: ${f.isokod}` });
+    if (f.artikelAnsvar !== 'ALL') chips.push({ key: 'artikelAnsvar', label: `Artikel ansvar: ${f.artikelAnsvar}` });
+    if (f.individstatus !== 'ALL') chips.push({ key: 'individstatus', label: `Individstatus: ${f.individstatus}` });
+    if (f.artikelstatus !== 'ALL') chips.push({ key: 'artikelstatus', label: `Artikel status: ${f.artikelstatus}` });
+    if (f.hideByteAvArtnr) chips.push({ key: 'hideByteAvArtnr', label: 'Dölj Byte av artikelnummer' });
+    if (f.search.trim()) chips.push({ key: 'search', label: `Sök: "${f.search.trim()}"` });
+    return chips;
+  }
+
+  function renderStatsBlock(stats, uniqueArticles) {
     const metric = state.statsMetric;
     const maxVal = Math.max(1, ...stats.bySkrotningskod.map(k => k[metric] || 0));
-    const maxMonth = Math.max(1, ...stats.byMonth.map(m => m[1] || 0));
+    const maxMonth = Math.max(1, ...stats.byMonth.map(m => m.count || 0));
+    const baseTotal = Math.max(1, stats.statsBaseCount || stats.total);
 
     return `
       <div class="rounded-2xl bg-[#151519] border border-[#27272c] overflow-hidden">
         <div class="px-4 py-3 bg-[#111114] border-b border-[#27272c] flex flex-wrap items-center justify-between gap-2">
-          <button id="ci-toggle-stats" type="button" class="flex items-center gap-2 text-sm font-bold text-zinc-100">
+          <button id="ci-toggle-stats" type="button" class="flex items-center gap-2 text-sm font-bold text-zinc-100 cursor-pointer">
             <i class="fa-solid ${state.statsOpen ? 'fa-chevron-down' : 'fa-chevron-right'} text-xs text-zinc-400"></i>
             <span>Statistik &amp; Analys</span>
             <span class="text-xs font-normal text-zinc-400">(Snittålder skrotade: <strong class="font-mono text-zinc-200">${esc(stats.avgLifeYears)} år</strong>)</span>
+            ${state.filters.artikel !== 'ALL' ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">Artikel: ${esc(state.filters.artikel)}</span>` : ''}
           </button>
           ${state.statsOpen ? `
-            <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-[#070708] border border-[#27272c]">
-              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'count' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="count">Antal</button>
-              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'restvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="restvarde">Restvärde</button>
-              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'anskaffningsvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="anskaffningsvarde">Anskaffningsvärde</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="ci-stats-artikel" class="px-2.5 py-1 rounded-xl bg-[#070708] border ${state.filters.artikel !== 'ALL' ? 'border-indigo-400 text-indigo-200' : 'border-[#27272c] text-zinc-200'} text-xs cursor-pointer" title="Filtrera statistik & tabell på vald artikel">
+                <option value="ALL">Alla artiklar (statistik)</option>
+                ${uniqueArticles.map(a => `<option value="${esc(a)}" ${state.filters.artikel === a ? 'selected' : ''}>Artikel ${esc(a)}</option>`).join('')}
+              </select>
+              <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-[#070708] border border-[#27272c]">
+                <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${metric === 'count' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" data-metric="count">Antal</button>
+                <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${metric === 'restvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" data-metric="restvarde">Restvärde</button>
+                <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${metric === 'anskaffningsvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}" data-metric="anskaffningsvarde">Anskaffningsvärde</button>
+              </div>
             </div>
           ` : ''}
         </div>
@@ -672,17 +725,23 @@
           <div class="p-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
             <!-- 1. Fördelning per skrotningskod -->
             <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2.5">
-              <div class="text-xs font-bold text-zinc-200">Fördelning per skrotningskod (klicka för att filtrera)</div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-zinc-200">Fördelning per skrotningskod</span>
+                <span class="text-[11px] text-zinc-500">Klicka för att filtrera / klicka igen för att rensa</span>
+              </div>
               <div class="space-y-1.5 max-h-64 overflow-y-auto custom-scrollbar pr-1">
                 ${stats.bySkrotningskod.map(row => {
                   const val = row[metric] || 0;
                   const pctBar = Math.max(2, Math.round((val / maxVal) * 100));
-                  const pctShare = stats.total ? ((row.count / stats.total) * 100).toFixed(1) : '0.0';
+                  const pctShare = stats.statsBaseCount ? ((row.count / baseTotal) * 100).toFixed(1) : '0.0';
                   const active = state.filters.skrotningskod === row.kod;
+                  const activeBorder = row.kod === EJ_SKROTAD
+                    ? 'bg-emerald-500/10 border-emerald-400 ring-1 ring-emerald-400/50'
+                    : 'bg-amber-500/10 border-amber-400 ring-1 ring-amber-400/50';
                   return `
-                    <button type="button" class="ci-kod-bar w-full text-left p-2 rounded-lg border transition ${active ? 'bg-[#1f1f24] border-zinc-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kod="${esc(row.kod)}">
+                    <button type="button" class="ci-kod-bar w-full text-left p-2 rounded-lg border cursor-pointer transition ${active ? activeBorder : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24] hover:border-zinc-500'}" data-kod="${esc(row.kod)}" title="Klicka för att ${active ? 'rensa' : 'filtrera på'} ${esc(row.kod)}">
                       <div class="flex items-center justify-between text-xs gap-2 mb-1">
-                        <span class="font-semibold text-zinc-200 truncate">${esc(row.kod)}</span>
+                        <span class="font-semibold ${active ? 'text-white' : 'text-zinc-200'} truncate">${active ? '✓ ' : ''}${esc(row.kod)}</span>
                         <span class="font-mono text-zinc-400 shrink-0">
                           ${row.count} st (${pctShare}%) · Rest: ${fmtKr(row.restvarde)} · Ansk: ${fmtKr(row.anskaffningsvarde)}
                         </span>
@@ -692,23 +751,32 @@
                       </div>
                     </button>
                   `;
-                }).join('')}
+                }).join('') || '<div class="text-xs text-zinc-500 py-3">Inga rader för valt urval.</div>'}
               </div>
             </div>
 
             <!-- 2. Skrotning över tid -->
             <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2.5">
-              <div class="text-xs font-bold text-zinc-200">Skrotning över tid (senaste 18 månaderna)</div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-zinc-200">Skrotning över tid (senaste 18 månaderna)</span>
+                <span class="text-[11px] text-zinc-500">Klicka på en stapel</span>
+              </div>
               ${stats.byMonth.length === 0
                 ? '<div class="text-xs text-zinc-500 py-6 text-center">Inga skrotningsdatum registrerade.</div>'
-                : `<div class="flex items-end gap-1.5 h-44 pt-4">
-                    ${stats.byMonth.map(([ym, cnt]) => {
-                      const hPct = Math.max(6, Math.round((cnt / maxMonth) * 100));
+                : `<div class="flex items-end gap-1.5 h-48 pt-6 pb-4">
+                    ${stats.byMonth.map(m => {
+                      const hPct = Math.max(8, Math.round((m.count / maxMonth) * 100));
+                      const active = state.filters.skrotPeriod === m.ym;
+                      const tooltipText = `${m.ym}: ${m.count} st · Restvärde: ${fmtKr(m.restvarde)} · Anskaffningsvärde: ${fmtKr(m.anskaffningsvarde)}`;
                       return `
-                        <button type="button" class="ci-month-bar flex-1 flex flex-col items-center justify-end h-full group" data-ym="${esc(ym)}" title="${esc(ym)}: ${cnt} st">
-                          <span class="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-100 mb-1">${cnt}</span>
-                          <div class="w-full rounded-t bg-sky-400/75 group-hover:bg-sky-300 transition" style="height:${hPct}%"></div>
-                          <span class="text-[9px] font-mono text-zinc-500 mt-1 rotate-45 origin-left whitespace-nowrap">${esc(ym.slice(2))}</span>
+                        <button type="button" class="ci-month-bar relative flex-1 flex flex-col items-center justify-end h-full group cursor-pointer rounded-md px-0.5 ${active ? 'bg-sky-500/15 ring-1 ring-sky-400' : ''}" data-ym="${esc(m.ym)}" title="${esc(tooltipText)}">
+                          <span class="hidden group-hover:block absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full z-30 whitespace-nowrap px-2.5 py-1.5 rounded-lg bg-[#070708] border border-[#36363b] text-[11px] text-zinc-100 shadow-xl pointer-events-none">
+                            <strong class="font-mono text-sky-300">${esc(m.ym)}</strong>: ${m.count} st<br/>
+                            Rest: <span class="font-mono">${fmtKr(m.restvarde)}</span> · Ansk: <span class="font-mono">${fmtKr(m.anskaffningsvarde)}</span>
+                          </span>
+                          <span class="text-[10px] font-mono mb-1 ${active ? 'text-sky-300 font-bold' : 'text-zinc-400 group-hover:text-zinc-100'}">${m.count}</span>
+                          <div class="w-full rounded-t transition ${active ? 'bg-sky-300 ring-2 ring-sky-400' : 'bg-sky-400/75 group-hover:bg-sky-300'}" style="height:${hPct}%"></div>
+                          <span class="text-[9px] font-mono mt-1 rotate-45 origin-left whitespace-nowrap ${active ? 'text-sky-300 font-bold' : 'text-zinc-500'}">${esc(m.ym.slice(2))}</span>
                         </button>
                       `;
                     }).join('')}
@@ -718,17 +786,21 @@
 
             <!-- 3. Topp-artiklar & snittålder -->
             <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2">
-              <div class="text-xs font-bold text-zinc-200">Mest skrotade artiklar &amp; snittålder</div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-zinc-200">Mest skrotade artiklar &amp; snittålder</span>
+                <span class="text-[11px] text-zinc-500">Klicka för artikelnivå</span>
+              </div>
               ${stats.topArticles.length === 0
                 ? '<div class="text-xs text-zinc-500 py-3">Inga skrotade artiklar.</div>'
-                : `<div class="divide-y divide-[#27272c]/70 text-xs">
+                : `<div class="space-y-1 text-xs">
                     ${stats.topArticles.map(a => {
                       const avg = a.lifeDaysN > 0 ? (a.lifeDaysSum / a.lifeDaysN / 365.25).toFixed(1) + ' år' : '–';
+                      const active = state.filters.artikel === a.artikel;
                       return `
-                        <div class="py-1.5 flex items-center justify-between gap-2">
-                          <span class="truncate text-zinc-300"><strong class="font-mono text-zinc-100">${esc(a.artikel)}</strong> ${esc(a.benamning)}</span>
+                        <button type="button" class="ci-art-row w-full text-left px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition ${active ? 'bg-indigo-500/15 border-indigo-400 ring-1 ring-indigo-400/50' : 'bg-[#151519] border-[#27272c]/70 hover:bg-[#1f1f24] hover:border-zinc-500'}" data-art="${esc(a.artikel)}" title="Klicka för att ${active ? 'rensa' : 'filtrera statistik & tabell på'} artikel ${esc(a.artikel)}">
+                          <span class="truncate ${active ? 'text-white' : 'text-zinc-300'}">${active ? '✓ ' : ''}<strong class="font-mono text-zinc-100">${esc(a.artikel)}</strong> ${esc(a.benamning)}</span>
                           <span class="font-mono text-zinc-400 shrink-0">${a.count} st · ${avg}</span>
-                        </div>
+                        </button>
                       `;
                     }).join('')}
                   </div>`
@@ -738,15 +810,31 @@
             <!-- 4. ISOkod & Artikel ansvar -->
             <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per ISOkod</div>
+                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per ISOkod <span class="font-normal text-[11px] text-zinc-500">(klickbar)</span></div>
                 <div class="space-y-1 text-xs">
-                  ${stats.topIso.map(([k, cnt]) => `<div class="flex justify-between gap-2"><span class="truncate text-zinc-300">${esc(k)}</span><span class="font-mono text-zinc-100">${cnt}</span></div>`).join('') || '<div class="text-zinc-500">–</div>'}
+                  ${stats.topIso.map(([k, cnt]) => {
+                    const active = state.filters.isokod === k;
+                    return `
+                      <button type="button" class="ci-iso-row w-full px-2 py-1 rounded-lg border flex justify-between gap-2 cursor-pointer transition ${active ? 'bg-sky-500/15 border-sky-400 ring-1 ring-sky-400/50 text-white' : 'bg-[#151519] border-[#27272c]/70 hover:bg-[#1f1f24] hover:border-zinc-500 text-zinc-300'}" data-iso="${esc(k)}">
+                        <span class="truncate">${active ? '✓ ' : ''}${esc(k)}</span>
+                        <span class="font-mono text-zinc-100 shrink-0">${cnt}</span>
+                      </button>
+                    `;
+                  }).join('') || '<div class="text-zinc-500">–</div>'}
                 </div>
               </div>
               <div>
-                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per Artikel ansvar</div>
+                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per Artikel ansvar <span class="font-normal text-[11px] text-zinc-500">(klickbar)</span></div>
                 <div class="space-y-1 text-xs">
-                  ${stats.topAnsvar.map(([k, cnt]) => `<div class="flex justify-between gap-2"><span class="truncate text-zinc-300">${esc(k)}</span><span class="font-mono text-zinc-100">${cnt}</span></div>`).join('') || '<div class="text-zinc-500">–</div>'}
+                  ${stats.topAnsvar.map(([k, cnt]) => {
+                    const active = state.filters.artikelAnsvar === k;
+                    return `
+                      <button type="button" class="ci-ansvar-row w-full px-2 py-1 rounded-lg border flex justify-between gap-2 cursor-pointer transition ${active ? 'bg-sky-500/15 border-sky-400 ring-1 ring-sky-400/50 text-white' : 'bg-[#151519] border-[#27272c]/70 hover:bg-[#1f1f24] hover:border-zinc-500 text-zinc-300'}" data-ansvar="${esc(k)}">
+                        <span class="truncate">${active ? '✓ ' : ''}${esc(k)}</span>
+                        <span class="font-mono text-zinc-100 shrink-0">${cnt}</span>
+                      </button>
+                    `;
+                  }).join('') || '<div class="text-zinc-500">–</div>'}
                 </div>
               </div>
             </div>
@@ -789,8 +877,9 @@
     }
 
     const enriched = getEnrichedRecords();
-    const stats = computeStats(enriched);
+    const stats = computeStats(enriched, state.filters.artikel);
     const filtered = getFilteredRecords(enriched);
+    const activeChips = getActiveFilterChips();
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
@@ -810,6 +899,7 @@
     const artStatuses = uniqueValues(r => r.artikelstatus);
     const isoKoder = uniqueValues(r => r.isokod);
     const ansvarList = uniqueValues(r => r.artikelAnsvar);
+    const uniqueArticles = uniqueValues(r => r.artikel);
 
     const sortArrow = (col) => state.sortBy === col ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
 
@@ -889,7 +979,25 @@
         </div>
 
         <!-- Hopfällbart statistikblock -->
-        ${renderStatsBlock(stats)}
+        ${renderStatsBlock(stats, uniqueArticles)}
+
+        <!-- Aktiva filter-brickor -->
+        ${activeChips.length ? `
+          <div class="p-3 rounded-2xl bg-[#151519] border border-[#27272c] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-bold text-zinc-400 mr-1">Aktiva filter:</span>
+              ${activeChips.map(ch => `
+                <button type="button" class="ci-chip-remove inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-200 border border-sky-400/40 hover:bg-sky-500/25 cursor-pointer transition" data-chip="${esc(ch.key)}">
+                  <span>${esc(ch.label)}</span>
+                  <span class="font-bold">×</span>
+                </button>
+              `).join('')}
+            </div>
+            <button id="ci-chips-clear-all" type="button" class="px-3 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-500/30 text-[11px] font-bold cursor-pointer transition">
+              Rensa alla filter
+            </button>
+          </div>
+        ` : ''}
 
         <!-- Filter & Sök -->
         <div class="p-3.5 rounded-2xl bg-[#151519] border border-[#27272c] space-y-3">
@@ -935,7 +1043,7 @@
         </div>
 
         <!-- Tabell -->
-        <div class="rounded-2xl bg-[#151519] border border-[#27272c] overflow-hidden">
+        <div id="ci-table-section" class="rounded-2xl bg-[#151519] border border-[#27272c] overflow-hidden">
           <div class="overflow-x-auto max-h-[60vh] custom-scrollbar">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="sticky top-0 bg-[#111114] border-b border-[#27272c] text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
@@ -1097,23 +1205,106 @@
       };
     });
 
+    const scrollToTable = () => {
+      setTimeout(() => {
+        document.getElementById('ci-table-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+    };
+
+    const resetAllFilters = () => {
+      state.kpiFilter = 'ALL';
+      state.filters = {
+        skrotningskod: 'ALL',
+        hideByteAvArtnr: false,
+        skrotPeriod: 'ALL',
+        artikel: 'ALL',
+        individstatus: 'ALL',
+        artikelstatus: 'ALL',
+        isokod: 'ALL',
+        artikelAnsvar: 'ALL',
+        search: ''
+      };
+      state.page = 1;
+      render();
+    };
+
+    const statsArtSel = document.getElementById('ci-stats-artikel');
+    if (statsArtSel) {
+      statsArtSel.onchange = e => {
+        state.filters.artikel = e.target.value;
+        state.page = 1;
+        render();
+      };
+    }
+
     root.querySelectorAll('.ci-kod-bar').forEach(btn => {
       btn.onclick = () => {
         const kod = btn.getAttribute('data-kod');
-        state.filters.skrotningskod = state.filters.skrotningskod === kod ? 'ALL' : kod;
+        const activating = state.filters.skrotningskod !== kod;
+        state.filters.skrotningskod = activating ? kod : 'ALL';
         state.page = 1;
         render();
+        if (activating) scrollToTable();
       };
     });
 
     root.querySelectorAll('.ci-month-bar').forEach(btn => {
       btn.onclick = () => {
         const ym = btn.getAttribute('data-ym');
-        state.filters.skrotPeriod = state.filters.skrotPeriod === ym ? 'ALL' : ym;
+        const activating = state.filters.skrotPeriod !== ym;
+        state.filters.skrotPeriod = activating ? ym : 'ALL';
+        state.page = 1;
+        render();
+        if (activating) scrollToTable();
+      };
+    });
+
+    root.querySelectorAll('.ci-art-row').forEach(btn => {
+      btn.onclick = () => {
+        const art = btn.getAttribute('data-art');
+        const activating = state.filters.artikel !== art;
+        state.filters.artikel = activating ? art : 'ALL';
         state.page = 1;
         render();
       };
     });
+
+    root.querySelectorAll('.ci-iso-row').forEach(btn => {
+      btn.onclick = () => {
+        const iso = btn.getAttribute('data-iso');
+        const activating = state.filters.isokod !== iso;
+        state.filters.isokod = activating ? iso : 'ALL';
+        state.page = 1;
+        render();
+        if (activating) scrollToTable();
+      };
+    });
+
+    root.querySelectorAll('.ci-ansvar-row').forEach(btn => {
+      btn.onclick = () => {
+        const ans = btn.getAttribute('data-ansvar');
+        const activating = state.filters.artikelAnsvar !== ans;
+        state.filters.artikelAnsvar = activating ? ans : 'ALL';
+        state.page = 1;
+        render();
+        if (activating) scrollToTable();
+      };
+    });
+
+    root.querySelectorAll('.ci-chip-remove').forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.getAttribute('data-chip');
+        if (key === 'kpi') state.kpiFilter = 'ALL';
+        else if (key === 'hideByteAvArtnr') state.filters.hideByteAvArtnr = false;
+        else if (key === 'search') state.filters.search = '';
+        else if (key && key in state.filters) state.filters[key] = 'ALL';
+        state.page = 1;
+        render();
+      };
+    });
+
+    const clearChipsBtn = document.getElementById('ci-chips-clear-all');
+    if (clearChipsBtn) clearChipsBtn.onclick = resetAllFilters;
 
     const bindSelect = (id, key) => {
       const el = document.getElementById(id);
@@ -1151,23 +1342,7 @@
     }
 
     const resetBtn = document.getElementById('ci-f-reset');
-    if (resetBtn) {
-      resetBtn.onclick = () => {
-        state.kpiFilter = 'ALL';
-        state.filters = {
-          skrotningskod: 'ALL',
-          hideByteAvArtnr: false,
-          skrotPeriod: 'ALL',
-          individstatus: 'ALL',
-          artikelstatus: 'ALL',
-          isokod: 'ALL',
-          artikelAnsvar: 'ALL',
-          search: ''
-        };
-        state.page = 1;
-        render();
-      };
-    }
+    if (resetBtn) resetBtn.onclick = resetAllFilters;
 
     root.querySelectorAll('.ci-sort').forEach(th => {
       th.onclick = () => {
