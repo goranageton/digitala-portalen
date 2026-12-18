@@ -499,7 +499,7 @@
       }
       artMap.set(key, prev);
     });
-    const topArticles = Array.from(artMap.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+    const topArticles = Array.from(artMap.values()).sort((a, b) => b.count - a.count).slice(0, 10);
 
     // Om en artikel är vald reagerar övriga diagram/tabeller i Statistik & Analys på den artikeln
     const statsBase = (selectedArtikel && selectedArtikel !== 'ALL')
@@ -627,16 +627,213 @@
     window.showToast?.('Crystal-data rensad.');
   }
 
-  function exportRecords(list, labelSuffix) {
-    if (typeof window.XLSX === 'undefined') return;
+  function buildExecutiveSummaryText(stats, activeArtikel) {
+    const tot = stats.total.toLocaleString('sv-SE');
+    const scr = stats.scrappedCount.toLocaleString('sv-SE');
+    const act = stats.activeCount.toLocaleString('sv-SE');
+    const yr = new Date().getFullYear();
+    const yrScr = stats.scrappedThisYear.toLocaleString('sv-SE');
+    const rest = fmtKr(stats.scrappedRestvarde);
+    const hist = fmtKr(stats.scrappedAnskaffning);
+    const artNote = activeArtikel && activeArtikel !== 'ALL' ? ` (filtrerad vy för artikel ${activeArtikel})` : '';
+    return `Totalt ${tot} enheter${artNote}, varav ${scr} skrotade (${stats.scrappedPct} %) och ${act} ej skrotade (${stats.activePct} %). Under ${yr} har ${yrScr} enheter skrotats. Totalt kvarvarande restvärde på skrotade enheter är ${rest} (historiskt anskaffningsvärde: ${hist}).`;
+  }
+
+  function openPresentationReport() {
+    const enriched = getEnrichedRecords();
+    if (!enriched.length) {
+      window.showToast?.('Ingen data att skapa rapport från.', true);
+      return;
+    }
+    const stats = computeStats(enriched, state.filters.artikel);
+    const todayStr = new Date().toLocaleDateString('sv-SE');
+    const summaryText = buildExecutiveSummaryText(stats, state.filters.artikel);
+    const maxKod = Math.max(1, ...stats.bySkrotningskod.map(k => k.count || 0));
+    const maxMonth = Math.max(1, ...stats.byMonth.map(m => m.count || 0));
+    const baseTotal = Math.max(1, stats.statsBaseCount || stats.total);
+
+    const monthSvg = (() => {
+      const items = stats.byMonth.slice(-12);
+      if (!items.length) return '<div class="empty">Inga skrotningsdatum registrerade.</div>';
+      const w = 520;
+      const h = 190;
+      const padL = 28;
+      const padB = 34;
+      const padT = 22;
+      const chartH = h - padT - padB;
+      const slotW = (w - padL - 12) / items.length;
+      const barW = Math.min(28, Math.max(12, slotW * 0.62));
+      const bars = items.map((m, idx) => {
+        const bh = Math.max(4, Math.round((m.count / maxMonth) * chartH));
+        const x = padL + idx * slotW + (slotW - barW) / 2;
+        const y = padT + chartH - bh;
+        return `
+          <g>
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh}" rx="4" fill="#0284c7" />
+            <text x="${(x + barW / 2).toFixed(1)}" y="${y - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${m.count}</text>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" font-size="9" fill="#475569">${esc(m.ym.slice(2))}</text>
+          </g>
+        `;
+      }).join('');
+      return `<svg viewBox="0 0 ${w} ${h}" class="chart-svg"><line x1="${padL}" y1="${padT + chartH}" x2="${w - 8}" y2="${padT + chartH}" stroke="#cbd5e1" stroke-width="1" />${bars}</svg>`;
+    })();
+
+    const html = `<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <title>Presentationsrapport – Individinfo från Crystal (${todayStr})</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', Inter, system-ui, sans-serif; background: #f1f5f9; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .toolbar { position: sticky; top: 0; z-index: 20; background: #0f172a; color: #fff; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .toolbar button { border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .btn-print { background: #10b981; color: #052e16; }
+    .btn-close { background: #334155; color: #f8fafc; }
+    .page { max-width: 1120px; margin: 18px auto; background: #ffffff; border-radius: 14px; padding: 24px 28px; box-shadow: 0 10px 30px rgba(15,23,42,0.08); }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 14px; gap: 16px; }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; }
+    .header .meta { font-size: 11px; color: #64748b; text-align: right; }
+    .summary { background: #f8fafc; border-left: 4px solid #0284c7; padding: 10px 14px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; color: #1e293b; margin-bottom: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #ffffff; }
+    .kpi .lbl { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .03em; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 4px; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+    .kpi.warn .val { color: #b91c1c; }
+    .kpi.ok .val { color: #047857; }
+    .kpi.amber .val { color: #b45309; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #ffffff; break-inside: avoid; }
+    .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 800; color: #0f172a; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px; }
+    .bar-row { margin-bottom: 7px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; gap: 8px; }
+    .bar-track { height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #d97706; border-radius: 999px; }
+    .bar-fill.ok { background: #10b981; }
+    .chart-svg { width: 100%; height: auto; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { font-weight: 700; color: #475569; background: #f8fafc; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .empty { font-size: 11px; color: #64748b; padding: 12px 0; }
+    .footer { font-size: 10px; color: #94a3b8; text-align: right; margin-top: 8px; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body { background: #ffffff; }
+      .toolbar { display: none; }
+      .page { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div style="font-size:13px;font-weight:700;">Presentationsrapport – Individinfo från Crystal</div>
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn-print" onclick="window.print()">Skriv ut / Spara som PDF</button>
+      <button type="button" class="btn-close" onclick="window.close()">Stäng</button>
+    </div>
+  </div>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1>Individinfo från Crystal – Sammanfattning</h1>
+        <div style="font-size:12px;color:#475569;margin-top:2px;">Översikt över bestånd, skrotning och restvärden${state.filters.artikel !== 'ALL' ? ' · Artikel ' + esc(state.filters.artikel) : ''}</div>
+      </div>
+      <div class="meta">
+        <div><strong>Rapportdatum:</strong> ${esc(todayStr)}</div>
+        <div><strong>Källa:</strong> ${esc(state.fileName || 'Crystal-import')}</div>
+      </div>
+    </div>
+
+    <div class="summary">${esc(summaryText)}</div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Totalt individer</div><div class="val">${stats.total.toLocaleString('sv-SE')} st</div><div class="sub">100 % av inlästa rader</div></div>
+      <div class="kpi amber"><div class="lbl">Skrotade</div><div class="val">${stats.scrappedCount.toLocaleString('sv-SE')} st</div><div class="sub">${stats.scrappedPct} % av totalt</div></div>
+      <div class="kpi ok"><div class="lbl">Ej skrotade</div><div class="val">${stats.activeCount.toLocaleString('sv-SE')} st</div><div class="sub">${stats.activePct} % aktiva enheter</div></div>
+      <div class="kpi"><div class="lbl">Skrotade i år (${new Date().getFullYear()})</div><div class="val">${stats.scrappedThisYear.toLocaleString('sv-SE')} st</div><div class="sub">Enligt Skrotningsdatum</div></div>
+      <div class="kpi warn"><div class="lbl">Restvärde (skrotade)</div><div class="val">${fmtKr(stats.scrappedRestvarde)}</div><div class="sub">Historiskt värde: ${fmtKr(stats.scrappedAnskaffning)}</div></div>
+      <div class="kpi ${stats.deviations > 0 ? 'warn' : ''}"><div class="lbl">Avvikelser</div><div class="val">${stats.deviations.toLocaleString('sv-SE')} st</div><div class="sub">Saknat datum/kod eller aktiv status</div></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Skrotning per månad (senaste 12 mån)</h2>
+        ${monthSvg}
+      </div>
+      <div class="card">
+        <h2>Fördelning per skrotningskod</h2>
+        ${stats.bySkrotningskod.slice(0, 8).map(row => {
+          const pctW = Math.max(2, Math.round((row.count / maxKod) * 100));
+          const pctShare = ((row.count / baseTotal) * 100).toFixed(1);
+          return `
+            <div class="bar-row">
+              <div class="bar-head">
+                <span style="font-weight:600;">${esc(row.kod)}</span>
+                <span style="color:#475569;">${row.count} st (${pctShare} %) · Rest: ${fmtKr(row.restvarde)}</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill ${row.kod === EJ_SKROTAD ? 'ok' : ''}" style="width:${pctW}%"></div></div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Topp 10 mest skrotade artiklar &amp; snittålder (Snitt: ${esc(stats.avgLifeYears)} år)</h2>
+        ${stats.topArticles.length ? `
+          <table>
+            <thead><tr><th>Artikel</th><th>Benämning</th><th class="num">Antal</th><th class="num">Snittålder</th></tr></thead>
+            <tbody>
+              ${stats.topArticles.map(a => {
+                const avg = a.lifeDaysN > 0 ? (a.lifeDaysSum / a.lifeDaysN / 365.25).toFixed(1) + ' år' : '–';
+                return `<tr><td style="font-weight:700;">${esc(a.artikel)}</td><td>${esc(a.benamning)}</td><td class="num">${a.count}</td><td class="num">${avg}</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="empty">Inga skrotade artiklar.</div>'}
+      </div>
+      <div class="card">
+        <h2>Skrot per ISOkod &amp; Artikel ansvar</h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <table>
+            <thead><tr><th>ISOkod</th><th class="num">Antal</th></tr></thead>
+            <tbody>${stats.topIso.slice(0, 8).map(([k, cnt]) => `<tr><td>${esc(k)}</td><td class="num">${cnt}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</tbody>
+          </table>
+          <table>
+            <thead><tr><th>Artikel ansvar</th><th class="num">Antal</th></tr></thead>
+            <tbody>${stats.topAnsvar.slice(0, 8).map(([k, cnt]) => `<tr><td>${esc(k)}</td><td class="num">${cnt}</td></tr>`).join('') || '<tr><td colspan="2">–</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="footer">Digitala Portalen · Genererad ${esc(todayStr)}</div>
+  </div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank');
+    if (!win) {
+      window.showToast?.('Tillåt popup-fönster i webbläsaren för att öppna presentationsrapporten.', true);
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+  }
+
+  async function exportRecords(list, labelSuffix) {
     const headers = [
       'Individ', 'Artikel', 'Artikel benämning', 'Serienr', 'ISOkod',
       'Anskaffningsdatum', 'Inköpspris', 'Anskaffningsvärde', 'Skrotningsdatum',
       'Avskrivningsregel', 'Avvikande avskrivningsregel', 'Individstatus',
       'Artikel status', 'Skrotningskod', 'Restvärde', 'Artikel ansvar'
     ];
-    const colWidths = [16, 12, 32, 16, 14, 16, 14, 18, 16, 18, 22, 24, 16, 24, 14, 18];
-    const rows = list.map(r => [
+    const colWidths = [16, 12, 34, 16, 14, 16, 14, 18, 16, 18, 22, 24, 16, 26, 15, 18];
+    const rawRows = list.map(r => [
       r.individ || '', r.artikel || '', r.benamning || '', r.serienr || '', r.isokod || '',
       r.anskaffningsdatum || '', r.inkopspris || 0, r.anskaffningsvarde || 0, r.skrotningsdatum || '',
       r.avskrivningsregel || '', r.avvikandeAvskrivningsregel || '', r.individstatus || '',
@@ -644,21 +841,161 @@
     ]);
     const dateStr = new Date().toISOString().slice(0, 10);
     const fileName = `Individinfo_Crystal_${labelSuffix}_${dateStr}.xlsx`;
+    const stats = computeStats(list, 'ALL');
+    const baseTotal = Math.max(1, stats.total);
 
-    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
-      window.portalExportPreview.open({
-        title: `Förhandsvisning – Individinfo från Crystal (${labelSuffix})`,
-        fileName,
-        sheets: [{ name: 'Crystal Individinfo', headers, rows, colWidths }],
-        onExported: info => window.showToast?.(`Exporterad till "${info.fileName}"!`)
-      });
-      return;
+    if (typeof window.ExcelJS !== 'undefined') {
+      try {
+        const wb = new window.ExcelJS.Workbook();
+        wb.creator = 'Digitala Portalen';
+        wb.created = new Date();
+
+        // === FLIK 1: SAMMANFATTNING ===
+        const wsSum = wb.addWorksheet('Sammanfattning');
+        wsSum.views = [{ showGridLines: true }];
+
+        const titleRow = wsSum.addRow([`Individinfo från Crystal – Sammanfattning (${labelSuffix})`]);
+        titleRow.font = { bold: true, size: 15, color: { argb: 'FF0F172A' } };
+        wsSum.mergeCells('A1:E1');
+        const subRow = wsSum.addRow([`Fil: ${state.fileName || 'Crystal'} · Exporterad: ${dateStr} · Antal rader i urval: ${list.length.toLocaleString('sv-SE')}`]);
+        subRow.font = { size: 10, color: { argb: 'FF475569' } };
+        wsSum.mergeCells('A2:E2');
+        wsSum.addRow([]);
+
+        const styleSectionHeader = (row, argbFill) => {
+          row.eachCell(cell => {
+            cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argbFill } };
+            cell.alignment = { vertical: 'middle', horizontal: 'left' };
+          });
+          row.height = 22;
+        };
+
+        // KPI-ruta
+        styleSectionHeader(wsSum.addRow(['KPI-Översikt', 'Värde', 'Kommentar']), 'FF1E293B');
+        const kpiRows = [
+          ['Totalt individer', stats.total, '100 % av urvalet'],
+          ['Skrotade', stats.scrappedCount, `${stats.scrappedPct} % av totalt`],
+          ['Ej skrotade', stats.activeCount, `${stats.activePct} % aktiva`],
+          [`Skrotade i år (${new Date().getFullYear()})`, stats.scrappedThisYear, 'Enligt Skrotningsdatum'],
+          ['Restvärde (skrotade)', stats.scrappedRestvarde, 'Pågående förlust (kr)'],
+          ['Historiskt anskaffningsvärde (skrotade)', stats.scrappedAnskaffning, 'Totalt anskaffningsvärde (kr)'],
+          ['Avvikelser', stats.deviations, 'Saknat datum/kod eller aktiv status']
+        ];
+        kpiRows.forEach((kr, idx) => {
+          const r = wsSum.addRow(kr);
+          if (idx === 4 || idx === 5) r.getCell(2).numFmt = '#,##0 "kr"';
+          else r.getCell(2).numFmt = '#,##0';
+          r.getCell(1).font = { bold: true };
+        });
+        wsSum.addRow([]);
+
+        // Tabell: Skrotningskod
+        styleSectionHeader(wsSum.addRow(['Skrotningskod', 'Antal', 'Andel %', 'Restvärde (kr)', 'Anskaffningsvärde (kr)']), 'FF0F766E');
+        stats.bySkrotningskod.forEach(item => {
+          const r = wsSum.addRow([
+            item.kod,
+            item.count,
+            Number(((item.count / baseTotal) * 100).toFixed(1)),
+            item.restvarde || 0,
+            item.anskaffningsvarde || 0
+          ]);
+          r.getCell(2).numFmt = '#,##0';
+          r.getCell(3).numFmt = '0.0"%"';
+          r.getCell(4).numFmt = '#,##0 "kr"';
+          r.getCell(5).numFmt = '#,##0 "kr"';
+        });
+        wsSum.addRow([]);
+
+        // Tabell: Skrotning per månad
+        styleSectionHeader(wsSum.addRow(['Skrotningsmånad', 'Antal skrotade', 'Restvärde (kr)', 'Anskaffningsvärde (kr)']), 'FF0369A1');
+        stats.byMonth.forEach(m => {
+          const r = wsSum.addRow([m.ym, m.count, m.restvarde || 0, m.anskaffningsvarde || 0]);
+          r.getCell(2).numFmt = '#,##0';
+          r.getCell(3).numFmt = '#,##0 "kr"';
+          r.getCell(4).numFmt = '#,##0 "kr"';
+        });
+        wsSum.addRow([]);
+
+        // Tabell: Topp 10 artiklar
+        styleSectionHeader(wsSum.addRow(['Artikel (Topp 10 skrotade)', 'Benämning', 'Antal skrotade', 'Snittålder (år)']), 'FF4338CA');
+        stats.topArticles.forEach(a => {
+          const avg = a.lifeDaysN > 0 ? Number((a.lifeDaysSum / a.lifeDaysN / 365.25).toFixed(1)) : '';
+          const r = wsSum.addRow([a.artikel, a.benamning, a.count, avg]);
+          r.getCell(3).numFmt = '#,##0';
+          if (avg !== '') r.getCell(4).numFmt = '0.0';
+        });
+        wsSum.addRow([]);
+
+        // Tabell: ISOkod & Artikel ansvar
+        styleSectionHeader(wsSum.addRow(['ISOkod', 'Antal skrotade']), 'FF334155');
+        stats.topIso.forEach(([k, cnt]) => {
+          const r = wsSum.addRow([k, cnt]);
+          r.getCell(2).numFmt = '#,##0';
+        });
+        wsSum.addRow([]);
+
+        styleSectionHeader(wsSum.addRow(['Artikel ansvar', 'Antal skrotade']), 'FF334155');
+        stats.topAnsvar.forEach(([k, cnt]) => {
+          const r = wsSum.addRow([k, cnt]);
+          r.getCell(2).numFmt = '#,##0';
+        });
+
+        wsSum.columns = [{ width: 34 }, { width: 36 }, { width: 22 }, { width: 20 }, { width: 24 }];
+
+        // === FLIK 2: RÅDATA ===
+        const wsRaw = wb.addWorksheet('Rådata');
+        wsRaw.views = [{ state: 'frozen', ySplit: 1 }];
+        const rawHdr = wsRaw.addRow(headers);
+        styleSectionHeader(rawHdr, 'FF1E293B');
+        wsRaw.autoFilter = { from: 'A1', to: 'P1' };
+
+        rawRows.forEach(rowVals => {
+          const r = wsRaw.addRow(rowVals);
+          r.getCell(7).numFmt = '#,##0 "kr"';
+          r.getCell(8).numFmt = '#,##0 "kr"';
+          r.getCell(15).numFmt = '#,##0 "kr"';
+        });
+        wsRaw.columns = colWidths.map(w => ({ width: w }));
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        window.showToast?.(`Exporterade "${fileName}" med flikarna Sammanfattning & Rådata.`);
+        return;
+      } catch (err) {
+        window.showToast?.('ExcelJS-fel, använder reservexport: ' + (err?.message || ''), true);
+      }
     }
 
+    if (typeof window.XLSX === 'undefined') return;
+    const sumRows = [
+      ['KPI', 'Värde'],
+      ['Totalt individer', stats.total],
+      ['Skrotade', stats.scrappedCount],
+      ['Ej skrotade', stats.activeCount],
+      [`Skrotade i år (${new Date().getFullYear()})`, stats.scrappedThisYear],
+      ['Restvärde (skrotade)', stats.scrappedRestvarde],
+      ['Historiskt anskaffningsvärde (skrotade)', stats.scrappedAnskaffning],
+      ['Avvikelser', stats.deviations]
+    ];
+    const sheets = [
+      { name: 'Sammanfattning', headers: sumRows[0], rows: sumRows.slice(1), colWidths: [34, 20] },
+      { name: 'Rådata', headers, rows: rawRows, colWidths }
+    ];
     const wb = window.XLSX.utils.book_new();
-    const ws = window.XLSX.utils.aoa_to_sheet([headers].concat(rows));
-    ws['!cols'] = colWidths.map(wch => ({ wch }));
-    window.XLSX.utils.book_append_sheet(wb, ws, 'Crystal Individinfo');
+    sheets.forEach(s => {
+      const ws = window.XLSX.utils.aoa_to_sheet([s.headers, ...s.rows]);
+      ws['!cols'] = s.colWidths.map(w => ({ wch: w }));
+      window.XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+    });
     window.XLSX.writeFile(wb, fileName);
   }
 
@@ -919,20 +1256,23 @@
               <input id="ci-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
             </label>
             <div class="relative">
-              <button id="ci-btn-export-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs">
-                <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera <i class="fa-solid fa-chevron-down ml-1 text-[10px]"></i>
+              <button id="ci-btn-export-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs cursor-pointer">
+                <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera Excel <i class="fa-solid fa-chevron-down ml-1 text-[10px]"></i>
               </button>
               ${state.exportMenuOpen ? `
-                <div class="absolute right-0 mt-1.5 w-60 rounded-xl bg-[#151519] border border-[#36363b] shadow-2xl z-30 py-1 text-xs">
-                  <button id="ci-export-filtered" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200">
+                <div class="absolute right-0 mt-1.5 w-64 rounded-xl bg-[#151519] border border-[#36363b] shadow-2xl z-30 py-1 text-xs">
+                  <button id="ci-export-filtered" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200 cursor-pointer">
                     Exportera filtrerat urval (${filtered.length.toLocaleString('sv-SE')} st)
                   </button>
-                  <button id="ci-export-all" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200">
+                  <button id="ci-export-all" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200 cursor-pointer">
                     Exportera alla (${enriched.length.toLocaleString('sv-SE')} st)
                   </button>
                 </div>
               ` : ''}
             </div>
+            <button id="ci-btn-pdf-report" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-400/40 hover:bg-sky-500/25 text-sky-200 font-semibold text-xs cursor-pointer">
+              <i class="fa-solid fa-file-pdf mr-1.5"></i>Exportera Presentationsrapport (PDF / Utskrift)
+            </button>
             <button id="ci-btn-clear" type="button" class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-rose-500/15 hover:border-rose-500/40 text-zinc-300 hover:text-rose-200 text-xs font-semibold">
               <i class="fa-solid fa-trash-can mr-1.5"></i>Rensa
             </button>
@@ -1178,6 +1518,11 @@
         exportRecords(getEnrichedRecords(), 'Alla');
         render();
       };
+    }
+
+    const pdfBtn = document.getElementById('ci-btn-pdf-report');
+    if (pdfBtn) {
+      pdfBtn.onclick = () => openPresentationReport();
     }
 
     root.querySelectorAll('.ci-kpi-btn').forEach(btn => {
