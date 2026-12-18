@@ -635,7 +635,12 @@
     const yrScr = stats.scrappedThisYear.toLocaleString('sv-SE');
     const rest = fmtKr(stats.scrappedRestvarde);
     const hist = fmtKr(stats.scrappedAnskaffning);
-    const artNote = activeArtikel && activeArtikel !== 'ALL' ? ` (filtrerad vy för artikel ${activeArtikel})` : '';
+    let artNote = '';
+    if (activeArtikel && activeArtikel !== 'ALL') {
+      artNote = activeArtikel.includes(',') || activeArtikel.includes('valda')
+        ? ` (filtrerad vy för ${activeArtikel})`
+        : ` (filtrerad vy för artikel ${activeArtikel})`;
+    }
     return `Totalt ${tot} enheter${artNote}, varav ${scr} skrotade (${stats.scrappedPct} %) och ${act} ej skrotade (${stats.activePct} %). Under ${yr} har ${yrScr} enheter skrotats. Totalt kvarvarande restvärde på skrotade enheter är ${rest} (historiskt anskaffningsvärde: ${hist}).`;
   }
 
@@ -933,7 +938,6 @@
     const existing = document.getElementById('ci-report-modal');
     if (existing) existing.remove();
 
-    const filteredNow = getFilteredRecords(allEnriched);
     const distinctArticlesMap = new Map();
     allEnriched.forEach(r => {
       const k = r.artikel || '–';
@@ -945,7 +949,8 @@
     const cfg = {
       title: 'Individinfo från Crystal – Sammanfattning',
       comment: '',
-      articleScope: state.filters.artikel !== 'ALL' ? state.filters.artikel : 'ALL',
+      selectedArticles: state.filters.artikel !== 'ALL' ? new Set([state.filters.artikel]) : new Set(),
+      articleSearch: '',
       dateFrom: '',
       dateTo: '',
       showSummary: true,
@@ -963,17 +968,6 @@
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-label', 'Presentationsrapport – Urval och förhandsvisning');
-
-    const articleOptionsHtml = [
-      `<option value="ALL">Alla artiklar (${allEnriched.length.toLocaleString('sv-SE')} st)</option>`,
-      `<option value="__CURRENT_VIEW__">Aktuellt filter i vyn (${filteredNow.length.toLocaleString('sv-SE')} st)</option>`,
-      `<optgroup label="Specifik artikel">`,
-      ...distinctArticles.map(([art, ben]) => {
-        const label = ben ? `${art} – ${ben.slice(0, 34)}` : art;
-        return `<option value="${esc(art)}">${esc(label)}</option>`;
-      }),
-      `</optgroup>`
-    ].join('');
 
     modal.innerHTML = `
       <div class="ci-rm-topbar">
@@ -1001,13 +995,16 @@
           </div>
 
           <div style="border-top:1px solid #1e293b;padding-top:12px;">
-            <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;margin-bottom:6px;">Urval &amp; datumfilter</div>
-            <label style="display:block;font-size:12px;margin-bottom:8px;">
-              <span style="display:block;color:#cbd5e1;margin-bottom:4px;">Artikelurval</span>
-              <select id="ci-rm-scope" style="width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:7px 8px;color:#f8fafc;font-size:12px;">
-                ${articleOptionsHtml}
-              </select>
-            </label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;">Artikelurval</span>
+              <span id="ci-rm-art-count" style="font-size:11px;font-weight:700;color:#38bdf8;">Alla artiklar</span>
+            </div>
+            <input id="ci-rm-art-search" type="search" placeholder="Sök artikelnr eller benämning..." style="width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 9px;color:#f8fafc;font-size:11.5px;margin-bottom:6px;" />
+            <div style="display:flex;gap:6px;margin-bottom:6px;">
+              <button type="button" id="ci-rm-art-all" style="flex:1;background:#1e293b;border:1px solid #334155;border-radius:6px;padding:4px 8px;color:#e2e8f0;font-size:11px;font-weight:600;cursor:pointer;">Välj alla</button>
+              <button type="button" id="ci-rm-art-none" style="flex:1;background:#1e293b;border:1px solid #334155;border-radius:6px;padding:4px 8px;color:#e2e8f0;font-size:11px;font-weight:600;cursor:pointer;">Rensa alla</button>
+            </div>
+            <div id="ci-rm-art-list" style="max-height:165px;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:4px 6px;margin-bottom:10px;display:flex;flex-direction:column;gap:2px;"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">
               <label>
                 <span style="display:block;color:#cbd5e1;margin-bottom:3px;font-size:11px;">Skrotad från</span>
@@ -1077,18 +1074,76 @@
     `;
 
     document.body.appendChild(modal);
-    const scopeSelect = modal.querySelector('#ci-rm-scope');
-    if (scopeSelect) scopeSelect.value = cfg.articleScope;
+
+    const getVisibleArticleEntries = () => {
+      const q = cfg.articleSearch.trim().toLowerCase();
+      if (!q) return distinctArticles;
+      return distinctArticles.filter(([art, ben]) =>
+        art.toLowerCase().includes(q) || (ben && ben.toLowerCase().includes(q))
+      );
+    };
+
+    const updateArticleCountBadge = () => {
+      const badge = modal.querySelector('#ci-rm-art-count');
+      if (!badge) return;
+      const selCount = cfg.selectedArticles.size;
+      if (selCount === 0 || selCount === distinctArticles.length) {
+        badge.textContent = 'Alla artiklar';
+      } else if (selCount === 1) {
+        badge.textContent = '1 artikel vald';
+      } else {
+        badge.textContent = `${selCount} artiklar valda`;
+      }
+    };
+
+    const renderArticleList = () => {
+      const listEl = modal.querySelector('#ci-rm-art-list');
+      if (!listEl) return;
+      const entries = getVisibleArticleEntries();
+      if (!entries.length) {
+        listEl.innerHTML = '<div style="font-size:11px;color:#64748b;padding:8px 4px;text-align:center;">Inga artiklar matchar sökningen.</div>';
+        updateArticleCountBadge();
+        return;
+      }
+      listEl.innerHTML = entries.map(([art, ben]) => {
+        const checked = cfg.selectedArticles.has(art) ? 'checked' : '';
+        const text = ben ? `${art} – ${ben}` : art;
+        return `
+          <label style="display:flex;align-items:center;gap:7px;padding:4px;border-radius:5px;cursor:pointer;font-size:11.5px;color:#e2e8f0;" title="${esc(text)}">
+            <input type="checkbox" class="ci-rm-art-cb" value="${esc(art)}" ${checked} style="flex-shrink:0;" />
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><strong>${esc(art)}</strong>${ben ? ' – ' + esc(ben) : ''}</span>
+          </label>
+        `;
+      }).join('');
+      listEl.querySelectorAll('.ci-rm-art-cb').forEach(cb => {
+        cb.onchange = e => {
+          const val = e.target.value;
+          if (e.target.checked) cfg.selectedArticles.add(val);
+          else cfg.selectedArticles.delete(val);
+          updateArticleCountBadge();
+          renderPreview();
+        };
+      });
+      updateArticleCountBadge();
+    };
+
+    const getSelectionSummaryLabel = () => {
+      const selCount = cfg.selectedArticles.size;
+      if (selCount === 0 || selCount === distinctArticles.length) return 'ALL';
+      const arr = Array.from(cfg.selectedArticles).sort((a, b) => a.localeCompare(b, 'sv'));
+      if (arr.length === 1) return arr[0];
+      const joined = arr.join(', ');
+      if (arr.length <= 4 && joined.length <= 45) return `artiklarna ${joined}`;
+      return `${arr.length} valda artiklar`;
+    };
 
     const getModalRecords = () => {
-      let base = cfg.articleScope === '__CURRENT_VIEW__' ? filteredNow : allEnriched;
-      let activeArtLabel = 'ALL';
-      if (cfg.articleScope !== 'ALL' && cfg.articleScope !== '__CURRENT_VIEW__') {
-        base = allEnriched.filter(r => (r.artikel || '–') === cfg.articleScope);
-        activeArtLabel = cfg.articleScope;
-      } else if (cfg.articleScope === '__CURRENT_VIEW__' && state.filters.artikel !== 'ALL') {
-        activeArtLabel = state.filters.artikel;
-      }
+      const selCount = cfg.selectedArticles.size;
+      const isAll = selCount === 0 || selCount === distinctArticles.length;
+      let base = isAll
+        ? allEnriched
+        : allEnriched.filter(r => cfg.selectedArticles.has(r.artikel || '–'));
+      const activeArtLabel = getSelectionSummaryLabel();
       if (cfg.dateFrom || cfg.dateTo) {
         base = base.filter(r => {
           if (!r.skrotningsdatum) return false;
@@ -1112,9 +1167,10 @@
       const baseTotal = Math.max(1, stats.statsBaseCount || stats.total);
 
       const scopeSubtitleParts = [];
-      if (cfg.articleScope === '__CURRENT_VIEW__') scopeSubtitleParts.push('Aktuellt filter i vyn');
-      else if (cfg.articleScope !== 'ALL') scopeSubtitleParts.push(`Artikel ${cfg.articleScope}`);
-      else scopeSubtitleParts.push('Alla artiklar');
+      if (activeArtLabel === 'ALL') scopeSubtitleParts.push('Alla artiklar');
+      else if (!activeArtLabel.includes(',') && !activeArtLabel.includes('valda')) scopeSubtitleParts.push(`Artikel ${activeArtLabel}`);
+      else if (activeArtLabel.startsWith('artiklarna ')) scopeSubtitleParts.push(`Artiklar: ${activeArtLabel.slice(11)}`);
+      else scopeSubtitleParts.push(activeArtLabel);
       if (cfg.dateFrom || cfg.dateTo) {
         scopeSubtitleParts.push(`Skrotad ${cfg.dateFrom || '…'} – ${cfg.dateTo || '…'}`);
       }
@@ -1270,7 +1326,20 @@
 
     modal.querySelector('#ci-rm-title').oninput = e => { cfg.title = e.target.value; renderPreview(); };
     modal.querySelector('#ci-rm-comment').oninput = e => { cfg.comment = e.target.value; renderPreview(); };
-    modal.querySelector('#ci-rm-scope').onchange = e => { cfg.articleScope = e.target.value; renderPreview(); };
+    modal.querySelector('#ci-rm-art-search').oninput = e => {
+      cfg.articleSearch = e.target.value;
+      renderArticleList();
+    };
+    modal.querySelector('#ci-rm-art-all').onclick = () => {
+      getVisibleArticleEntries().forEach(([art]) => cfg.selectedArticles.add(art));
+      renderArticleList();
+      renderPreview();
+    };
+    modal.querySelector('#ci-rm-art-none').onclick = () => {
+      cfg.selectedArticles.clear();
+      renderArticleList();
+      renderPreview();
+    };
     modal.querySelector('#ci-rm-date-from').onchange = e => { cfg.dateFrom = e.target.value; renderPreview(); };
     modal.querySelector('#ci-rm-date-to').onchange = e => { cfg.dateTo = e.target.value; renderPreview(); };
     modal.querySelector('#ci-rm-clear-dates').onclick = () => {
@@ -1278,7 +1347,8 @@
       cfg.dateTo = '';
       modal.querySelector('#ci-rm-date-from').value = '';
       modal.querySelector('#ci-rm-date-to').value = '';
-      renderPreview();
+      renderArticleList();
+    renderPreview();
     };
 
     const bindCb = (id, key) => {
@@ -1295,10 +1365,12 @@
     modal.querySelectorAll('input[name="ci-rm-topn"]').forEach(radio => {
       radio.onchange = e => {
         cfg.topCount = parseInt(e.target.value, 10) || 10;
-        renderPreview();
+        renderArticleList();
+    renderPreview();
       };
     });
 
+    renderArticleList();
     renderPreview();
   }
 
