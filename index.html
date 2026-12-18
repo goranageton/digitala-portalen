@@ -297,6 +297,13 @@
                 <span class="truncate">Lagerkontroll</span>
               </span>
             </button>
+            <button type="button" onclick="switchTab('aktiviteter')" id="tab-aktiviteter" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-clipboard-list st-nav-icon"></i>
+                <span class="truncate">Pågående Aktiviteter</span>
+              </span>
+              <span id="aktiviteter-nav-badge" class="hidden px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums bg-amber-500/20 text-amber-300 border border-amber-500/30">0</span>
+            </button>
           </div>
 
           <!-- Grupp: Verktyg -->
@@ -568,6 +575,7 @@
 
       <!-- Direkt återkoppling vid skanning -->
       <div id="inv-scan-feedback" class="hidden p-3 rounded-2xl border text-xs sm:text-sm font-bold flex items-center justify-between gap-3"></div>
+      <div id="inv-scan-crosscheck-alert" class="hidden p-3.5 rounded-2xl border-2 border-amber-400/70 bg-rose-500/15 text-amber-100 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-3"></div>
 
       <!-- EXCEL-STATISTIK & SLICER-PANEL (Benämning, Artikel, Serienummer, Individ & Total antal) -->
       <div id="excel-slicer-panel" class="hidden bg-white dark:bg-slate-800/95 p-5 rounded-3xl shadow-sm border border-sky-500/30 space-y-4">
@@ -594,6 +602,8 @@
             </button>
           </div>
         </div>
+
+        <div id="slicer-crosscheck-banner" class="hidden p-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3.5">
           <!-- Benämning (5 kolumner bred) -->
@@ -761,6 +771,8 @@
           </div>
 
           <!-- Rullista med direkt synlig tabell utan att behöva scrolla hela sidan -->
+          <div id="inv-table-crosscheck-bar" class="hidden p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+          <div id="inv-search-crosscheck-alert" class="hidden p-2.5 rounded-xl border border-rose-500/50 bg-rose-500/15 text-rose-200 text-xs font-bold flex flex-wrap items-center justify-between gap-2"></div>
           <div class="overflow-x-auto overflow-y-auto custom-scrollbar rounded-xl border border-slate-200 dark:border-slate-800 max-h-[calc(100vh-300px)] min-h-[200px]">
             <table class="w-full text-left border-collapse">
               <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-950 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -1014,6 +1026,28 @@
     <section id="view-evondosGaranti" class="hidden space-y-4">
       <div id="evondos-garanti-root"></div>
     </section>
+
+    <!-- ==================== VY: PÅGÅENDE AKTIVITETER ==================== -->
+    <section id="view-aktiviteter" class="hidden space-y-4">
+      <div id="aktiviteter-root"></div>
+    </section>
+
+    <!-- Compact Modal för Korskoll-detalj i Rekond / Lager 81 -->
+    <div id="crosscheck-detail-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeCrossCheckDetailModal()">
+      <div class="w-full max-w-md rounded-2xl bg-[#151519] border border-[#27272c] shadow-2xl p-5 space-y-3 text-xs text-zinc-200">
+        <div class="flex items-center justify-between gap-2 border-b border-[#27272c] pb-2.5">
+          <div id="cc-modal-title" class="text-sm font-extrabold text-zinc-100">Detalj</div>
+          <button type="button" onclick="closeCrossCheckDetailModal()" class="w-7 h-7 rounded-lg bg-[#111114] border border-[#27272c] hover:bg-rose-500/20 text-zinc-400 hover:text-rose-200 flex items-center justify-center cursor-pointer">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div id="cc-modal-body" class="space-y-2"></div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-[#27272c]">
+          <button id="cc-modal-goto-btn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold cursor-pointer">Öppna flik</button>
+          <button type="button" onclick="closeCrossCheckDetailModal()" class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-300 font-semibold cursor-pointer">Stäng</button>
+        </div>
+      </div>
+    </div>
 
     <!-- ==================== VY: SPEL (KEMI-LABBET VÄTSKE-PUZZLE) ==================== -->
     <section id="view-game" class="hidden">
@@ -3179,6 +3213,7 @@
       evondosGaranti: { title: 'Evondos Garantiflöde', subtitle: 'Realtidsärenden mot separat Firebase (evondosApp)' },
       rekondCount: { title: 'Antal rekondade', subtitle: 'Pivottabell och sammanställning per artikelnummer.' },
       lagerkontroll: { title: 'Lagerkontroll', subtitle: 'Inventering i tre steg: importera saldo, välj urval och skanna hyllor.' },
+      aktiviteter: { title: 'Pågående Aktiviteter', subtitle: 'Registrera och bevaka service-/garantiaktiviteter med korskoll mot Lager 81.' },
       convert: { title: 'Konvertera fil', subtitle: 'Konvertera Excel, CSV, PDF och Word helt lokalt i webbläsaren.' },
       game: { title: 'Kemi-Labbet', subtitle: 'Pausspel – sortera färger i provrör.' }
     };
@@ -3296,7 +3331,7 @@
       if (pageTitle) pageTitle.textContent = meta.title;
       if (pageSubtitle) pageSubtitle.textContent = meta.subtitle;
 
-      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'evondosGaranti', 'rekondCount', 'lagerkontroll', 'convert', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'evondosGaranti', 'rekondCount', 'lagerkontroll', 'aktiviteter', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -3317,6 +3352,8 @@
             renderRekondCountPivot();
           } else if (t === 'lagerkontroll') {
             window.portalLagerkontroll?.onTabActivated();
+          } else if (t === 'aktiviteter') {
+            window.portalAktiviteter?.onTabActivated();
           } else if (t === 'convert') {
             window.portalConverter?.init();
           } else if (t === 'game') {
@@ -3492,6 +3529,7 @@
         supabaseClient = window.supabase.createClient(url, key);
         window.portalSupabaseClient = supabaseClient;
         setupRealtimeSubscription();
+        window.portalAktiviteter?.onCloudInventoryChange?.();
         return supabaseClient;
       } catch (e) {
         setCloudStatus('offline', 'Lokal');
@@ -3605,6 +3643,7 @@
         }
 
         if (targetTable === 'inventory_state') {
+          window.portalAktiviteter?.onCloudInventoryChange?.();
           const { data, error } = await supabaseClient.from('inventory_state').select('id, payload').eq('id', 'main').maybeSingle();
           if (!error && data && data.payload) {
             const p = data.payload;
@@ -5468,6 +5507,106 @@
       renderInventory();
     }
 
+    window.getPortalLager81Items = function () {
+      return (state.inventory && Array.isArray(state.inventory.systemItems)) ? state.inventory.systemItems : [];
+    };
+
+    let invCrossCheckFilterActive = false;
+    function toggleInvCrossCheckFilter() {
+      invCrossCheckFilterActive = !invCrossCheckFilterActive;
+      invCurrentPage = 1;
+      renderInventory();
+    }
+
+    function openCrossCheckDetailModal(kind, idOrCode) {
+      const modal = document.getElementById('crosscheck-detail-modal');
+      const titleEl = document.getElementById('cc-modal-title');
+      const bodyEl = document.getElementById('cc-modal-body');
+      const gotoBtn = document.getElementById('cc-modal-goto-btn');
+      if (!modal || !titleEl || !bodyEl || !gotoBtn) return;
+
+      if (kind === 'activity') {
+        const list = window.portalAktiviteter?.getActiveActivities?.() || [];
+        const act = list.find(a => String(a.id) === String(idOrCode)) || list.find(a => String(a.aktivitetsnummer) === String(idOrCode));
+        titleEl.innerHTML = `<span class="text-amber-300"><i class="fa-solid fa-clipboard-list mr-1.5"></i>Aktivitet ${escapeAccHtml(act?.aktivitetsnummer || idOrCode)}</span>`;
+        bodyEl.innerHTML = act ? `
+          <div class="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[#111114] border border-[#27272c]">
+            <div><span class="text-zinc-500 block">Individnr</span><strong class="font-mono text-zinc-100">${escapeAccHtml(act.individnummer || '-')}</strong></div>
+            <div><span class="text-zinc-500 block">Serienr</span><strong class="font-mono text-zinc-100">${escapeAccHtml(act.serienummer || '-')}</strong></div>
+            <div class="col-span-2"><span class="text-zinc-500 block">Hjälpmedel</span><span class="text-zinc-200">${escapeAccHtml(act.hjalpmedel || '-')}</span></div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
+            <span class="text-amber-300 font-bold block mb-0.5">Efterfrågad åtgärd</span>
+            <div class="text-zinc-100 whitespace-pre-wrap">${escapeAccHtml(act.atgard || 'Ingen åtgärd angiven.')}</div>
+          </div>
+          <div class="text-[11px] text-zinc-500">Skapad: ${escapeAccHtml(act.createdAt || '-')} · Status: ${escapeAccHtml(act.status || 'Påbörjad')}</div>
+        ` : '<div class="text-zinc-400">Aktiviteten kunde inte hittas.</div>';
+        gotoBtn.textContent = 'Öppna i Pågående Aktiviteter';
+        gotoBtn.className = 'px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold cursor-pointer';
+        gotoBtn.onclick = () => { closeCrossCheckDetailModal(); switchTab('aktiviteter'); };
+      } else {
+        const cases = window.portalEvondosGarantiBridge?.getWaitingCustomerCases?.() || [];
+        const c = cases.find(x => String(x.id) === String(idOrCode));
+        titleEl.innerHTML = `<span class="text-purple-300"><i class="fa-solid fa-kit-medical mr-1.5"></i>Evondos: Inväntar från kund</span>`;
+        bodyEl.innerHTML = c ? `
+          <div class="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[#111114] border border-[#27272c]">
+            <div><span class="text-zinc-500 block">Prefix + Serienr</span><strong class="font-mono text-zinc-100">${escapeAccHtml((c.prefix || '') + (c.serialNumber || '') || '-')}</strong></div>
+            <div><span class="text-zinc-500 block">Individnr</span><strong class="font-mono text-zinc-100">${escapeAccHtml(c.individualNumber || '-')}</strong></div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30">
+            <span class="text-purple-300 font-bold block mb-0.5">Beskrivning</span>
+            <div class="text-zinc-100 whitespace-pre-wrap">${escapeAccHtml(c.description || 'Ingen beskrivning angiven.')}</div>
+          </div>
+          <div class="text-[11px] text-zinc-500">Datum: ${escapeAccHtml(c.date || '-')} · Status: ${escapeAccHtml(c.status || '')}</div>
+        ` : '<div class="text-zinc-400">Ärendet kunde inte hittas.</div>';
+        gotoBtn.textContent = 'Öppna i Evondos Garantiflöde';
+        gotoBtn.className = 'px-3.5 py-2 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-bold cursor-pointer';
+        gotoBtn.onclick = () => { closeCrossCheckDetailModal(); switchTab('evondosGaranti'); };
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeCrossCheckDetailModal() {
+      document.getElementById('crosscheck-detail-modal')?.classList.add('hidden');
+    }
+
+    function buildCrossCheckBannerHtml(summary) {
+      if (!summary) return '';
+      const st = summary.status || {};
+      const statusNotes = [];
+      if (!st.activitiesOk) {
+        statusNotes.push(`⚠️ Kunde inte hämta Pågående Aktiviteter (${escapeAccHtml(st.activitiesError || 'nätverksfel')})`);
+      }
+      if (st.evondosError) {
+        statusNotes.push(`⚠️ Kunde inte hämta Evondos Garantiflöde (${escapeAccHtml(st.evondosError)})`);
+      } else if (st.evondosAuthReady && !st.evondosSignedIn) {
+        statusNotes.push('ℹ️ Bakgrundskoll mot Evondos: ej inloggad i Evondos Garantiflöde');
+      }
+
+      if (summary.totalMatchedItems === 0 && !statusNotes.length) return '';
+
+      const countPart = summary.totalMatchedItems > 0
+        ? `<div class="flex flex-wrap items-center gap-2 font-bold text-amber-200">
+            <span>⚠️ ${summary.totalMatchedItems} ${summary.totalMatchedItems === 1 ? 'enhet' : 'enheter'} på Lager 81 har pågående aktivitet / Evondos: Inväntar från kund</span>
+          </div>`
+        : `<div class="text-zinc-300 font-semibold">Bakgrundskoll</div>`;
+
+      const statusPart = statusNotes.length
+        ? `<div class="text-[11px] text-rose-300/90">${statusNotes.join(' · ')}</div>`
+        : '';
+
+      const btnPart = summary.totalMatchedItems > 0
+        ? `<button type="button" onclick="toggleInvCrossCheckFilter()" class="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+            invCrossCheckFilterActive
+              ? 'bg-amber-500 text-zinc-950'
+              : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40'
+          }">${invCrossCheckFilterActive ? '✓ Visar bara träffar (klicka för alla)' : 'Visa bara dessa'}</button>`
+        : '';
+
+      return `<div class="space-y-0.5">${countPart}${statusPart}</div>${btnPart}`;
+    }
+
     function renderExcelSlicerPanel() {
       const panel = document.getElementById('excel-slicer-panel');
       if (!panel) return;
@@ -5488,6 +5627,19 @@
 
       document.getElementById('slicer-clear-btn')?.classList.toggle('hidden', !hasActiveFilter);
       document.getElementById('slicer-active-filter-badge')?.classList.toggle('hidden', !hasActiveFilter);
+
+      const ccBanner = document.getElementById('slicer-crosscheck-banner');
+      if (ccBanner && window.portalAktivitetKorskoll) {
+        const ccSum = window.portalAktivitetKorskoll.getLager81CrossCheckSummary();
+        const bannerHtml = buildCrossCheckBannerHtml(ccSum);
+        if (bannerHtml) {
+          ccBanner.innerHTML = bannerHtml;
+          ccBanner.classList.remove('hidden');
+        } else {
+          ccBanner.innerHTML = '';
+          ccBanner.classList.add('hidden');
+        }
+      }
 
       // Hjälpfunktion: hämta rader som matchar alla aktiva filter UTOM ett specifikt fält (eller alla om ignoreField = null)
       const getItemsMatchingExcept = (ignoreField = null) => {
@@ -6064,7 +6216,38 @@
       }
 
       await syncInventoryToSupabase();
+      updateScanCrossCheckAlert(codes);
       renderInventory();
+    }
+
+    function updateScanCrossCheckAlert(codes) {
+      const alertEl = document.getElementById('inv-scan-crosscheck-alert');
+      if (!alertEl || !window.portalAktivitetKorskoll || !Array.isArray(codes) || !codes.length) {
+        if (alertEl) alertEl.classList.add('hidden');
+        return;
+      }
+      const hits = [];
+      codes.forEach(code => {
+        const sysMatch = state.inventory.systemItems.find(sys => codesMatch(sys.individ, code) || codesMatch(sys.serienummer, code));
+        const res = window.portalAktivitetKorskoll.matchCodes(code, sysMatch?.individ, sysMatch?.serienummer);
+        if (res.hasMatch) {
+          res.activities.forEach(a => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('activity', '${escapeAccHtml(a.id)}')" class="underline hover:text-white cursor-pointer">Aktivitet ${escapeAccHtml(a.aktivitetsnummer)} (${escapeAccHtml(code)}${a.atgard ? ': ' + escapeAccHtml(a.atgard) : ''})</button>`));
+          res.evondosCases.forEach(c => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('evondos', '${escapeAccHtml(c.id)}')" class="underline hover:text-white cursor-pointer">Evondos: Inväntar från kund (${escapeAccHtml(code)})</button>`));
+        }
+      });
+      if (hits.length) {
+        alertEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            <span><i class="fa-solid fa-triangle-exclamation text-amber-300 mr-1.5"></i>OBS! Skannad enhet har aktiv träff:</span>
+            <span class="flex flex-wrap items-center gap-2 font-semibold">${hits.join(' • ')}</span>
+          </div>
+          <button type="button" onclick="document.getElementById('inv-scan-crosscheck-alert').classList.add('hidden')" class="w-7 h-7 rounded-xl bg-black/20 hover:bg-black/40 flex items-center justify-center shrink-0 cursor-pointer"><i class="fa-solid fa-xmark text-xs"></i></button>
+        `;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+        alertEl.innerHTML = '';
+      }
     }
 
     async function handleInventoryScanSubmit(event) {
@@ -6176,14 +6359,76 @@
       }
 
       await syncInventoryToSupabase();
+      updateScanCrossCheckAlert(codes);
       renderInventory();
+    }
+
+    function updateScanCrossCheckAlert(codes) {
+      const alertEl = document.getElementById('inv-scan-crosscheck-alert');
+      if (!alertEl || !window.portalAktivitetKorskoll || !Array.isArray(codes) || !codes.length) {
+        if (alertEl) alertEl.classList.add('hidden');
+        return;
+      }
+      const hits = [];
+      codes.forEach(code => {
+        const sysMatch = state.inventory.systemItems.find(sys => codesMatch(sys.individ, code) || codesMatch(sys.serienummer, code));
+        const res = window.portalAktivitetKorskoll.matchCodes(code, sysMatch?.individ, sysMatch?.serienummer);
+        if (res.hasMatch) {
+          res.activities.forEach(a => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('activity', '${escapeAccHtml(a.id)}')" class="underline hover:text-white cursor-pointer">Aktivitet ${escapeAccHtml(a.aktivitetsnummer)} (${escapeAccHtml(code)}${a.atgard ? ': ' + escapeAccHtml(a.atgard) : ''})</button>`));
+          res.evondosCases.forEach(c => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('evondos', '${escapeAccHtml(c.id)}')" class="underline hover:text-white cursor-pointer">Evondos: Inväntar från kund (${escapeAccHtml(code)})</button>`));
+        }
+      });
+      if (hits.length) {
+        alertEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            <span><i class="fa-solid fa-triangle-exclamation text-amber-300 mr-1.5"></i>OBS! Skannad enhet har aktiv träff:</span>
+            <span class="flex flex-wrap items-center gap-2 font-semibold">${hits.join(' • ')}</span>
+          </div>
+          <button type="button" onclick="document.getElementById('inv-scan-crosscheck-alert').classList.add('hidden')" class="w-7 h-7 rounded-xl bg-black/20 hover:bg-black/40 flex items-center justify-center shrink-0 cursor-pointer"><i class="fa-solid fa-xmark text-xs"></i></button>
+        `;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+        alertEl.innerHTML = '';
+      }
     }
 
     async function removeExtraScanLog(scanId) {
       ensureInventoryStruct();
       state.inventory.scannedLogs = state.inventory.scannedLogs.filter(s => s.id !== scanId);
       await syncInventoryToSupabase();
+      updateScanCrossCheckAlert(codes);
       renderInventory();
+    }
+
+    function updateScanCrossCheckAlert(codes) {
+      const alertEl = document.getElementById('inv-scan-crosscheck-alert');
+      if (!alertEl || !window.portalAktivitetKorskoll || !Array.isArray(codes) || !codes.length) {
+        if (alertEl) alertEl.classList.add('hidden');
+        return;
+      }
+      const hits = [];
+      codes.forEach(code => {
+        const sysMatch = state.inventory.systemItems.find(sys => codesMatch(sys.individ, code) || codesMatch(sys.serienummer, code));
+        const res = window.portalAktivitetKorskoll.matchCodes(code, sysMatch?.individ, sysMatch?.serienummer);
+        if (res.hasMatch) {
+          res.activities.forEach(a => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('activity', '${escapeAccHtml(a.id)}')" class="underline hover:text-white cursor-pointer">Aktivitet ${escapeAccHtml(a.aktivitetsnummer)} (${escapeAccHtml(code)}${a.atgard ? ': ' + escapeAccHtml(a.atgard) : ''})</button>`));
+          res.evondosCases.forEach(c => hits.push(`<button type="button" onclick="openCrossCheckDetailModal('evondos', '${escapeAccHtml(c.id)}')" class="underline hover:text-white cursor-pointer">Evondos: Inväntar från kund (${escapeAccHtml(code)})</button>`));
+        }
+      });
+      if (hits.length) {
+        alertEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            <span><i class="fa-solid fa-triangle-exclamation text-amber-300 mr-1.5"></i>OBS! Skannad enhet har aktiv träff:</span>
+            <span class="flex flex-wrap items-center gap-2 font-semibold">${hits.join(' • ')}</span>
+          </div>
+          <button type="button" onclick="document.getElementById('inv-scan-crosscheck-alert').classList.add('hidden')" class="w-7 h-7 rounded-xl bg-black/20 hover:bg-black/40 flex items-center justify-center shrink-0 cursor-pointer"><i class="fa-solid fa-xmark text-xs"></i></button>
+        `;
+        alertEl.classList.remove('hidden');
+      } else {
+        alertEl.classList.add('hidden');
+        alertEl.innerHTML = '';
+      }
     }
 
     function setInventoryViewMode(mode) {
@@ -6466,9 +6711,26 @@
       const applySlicerToTable = (activeInventoryViewMode === 'all' || activeInventoryViewMode === 'missing') &&
         !document.getElementById('excel-slicer-panel')?.classList.contains('hidden');
 
-      // Filtrera på Artikel, Slicer-urval och Sökord
+      const ccSummary = window.portalAktivitetKorskoll ? window.portalAktivitetKorskoll.getLager81CrossCheckSummary() : null;
+      const tableCcBar = document.getElementById('inv-table-crosscheck-bar');
+      if (tableCcBar && ccSummary) {
+        const bHtml = buildCrossCheckBannerHtml(ccSummary);
+        if (bHtml) {
+          tableCcBar.innerHTML = bHtml;
+          tableCcBar.classList.remove('hidden');
+        } else {
+          tableCcBar.innerHTML = '';
+          tableCcBar.classList.add('hidden');
+        }
+      }
+
+      // Filtrera på Artikel, Slicer-urval, Korskoll-filter och Sökord
       rowsToRender = rowsToRender.filter(r => {
         if (artFilter !== 'ALL' && cleanCellText(r.artikel) !== artFilter) return false;
+        if (invCrossCheckFilterActive && window.portalAktivitetKorskoll) {
+          const cc = window.portalAktivitetKorskoll.matchCodes(r.individ, r.serienummer);
+          if (!cc.hasMatch) return false;
+        }
         if (applySlicerToTable) {
           if (slicerFilters.benamning && cleanCellText(r.benamning) !== slicerFilters.benamning) return false;
           if (slicerFilters.artikel && cleanCellText(r.artikel) !== slicerFilters.artikel) return false;
@@ -6480,6 +6742,22 @@
         }
         return true;
       });
+
+      const searchCcAlert = document.getElementById('inv-search-crosscheck-alert');
+      if (searchCcAlert) {
+        const searchHits = (q && window.portalAktivitetKorskoll)
+          ? rowsToRender.filter(r => window.portalAktivitetKorskoll.matchCodes(r.individ, r.serienummer).hasMatch)
+          : [];
+        if (searchHits.length) {
+          searchCcAlert.innerHTML = `
+            <span><i class="fa-solid fa-triangle-exclamation text-amber-300 mr-1.5"></i>Varning: ${searchHits.length} ${searchHits.length === 1 ? 'enhet' : 'enheter'} i din sökning har pågående aktivitet / Evondos: Inväntar från kund!</span>
+          `;
+          searchCcAlert.classList.remove('hidden');
+        } else {
+          searchCcAlert.classList.add('hidden');
+          searchCcAlert.innerHTML = '';
+        }
+      }
 
       const tbody = document.getElementById('inv-table-body');
       const pagBarEl = document.getElementById('inv-pagination-bar');
@@ -6518,6 +6796,17 @@
           const safeSer = String(r.serienummer || '-').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
           const isSerialCopied = state.inventory.copiedSerials.includes(String(r.serienummer || '').trim());
 
+          const ccMatch = window.portalAktivitetKorskoll
+            ? window.portalAktivitetKorskoll.matchCodes(r.individ, r.serienummer)
+            : { activities: [], evondosCases: [], hasMatch: false };
+          const ccBadges = [];
+          ccMatch.activities.forEach(a => {
+            ccBadges.push(`<button type="button" onclick="event.stopPropagation(); openCrossCheckDetailModal('activity', '${escapeAccHtml(a.id)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/40 cursor-pointer transition" title="${escapeAccHtml(a.atgard || 'Klicka för detaljer')}">Aktivitet ${escapeAccHtml(a.aktivitetsnummer)}</button>`);
+          });
+          ccMatch.evondosCases.forEach(c => {
+            ccBadges.push(`<button type="button" onclick="event.stopPropagation(); openCrossCheckDetailModal('evondos', '${escapeAccHtml(c.id)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 hover:bg-purple-500/35 text-purple-300 border border-purple-400/40 cursor-pointer transition" title="${escapeAccHtml(c.description || 'Klicka för detaljer')}">Evondos: Inväntar från kund</button>`);
+          });
+
           return `
             <tr class="${rowBg} hover:bg-slate-100/70 dark:hover:bg-slate-800/80 transition">
               <td class="py-1.5 px-3 text-center whitespace-nowrap">${badgeHtml}</td>
@@ -6555,6 +6844,7 @@
               </td>
               <td class="py-1.5 px-3 font-medium max-w-[360px]">
                 <div class="truncate" title="${escapeAccHtml(decodeHtmlEntitiesText(r.benamning || '-'))}">${escapeAccHtml(decodeHtmlEntitiesText(r.benamning || '-'))}</div>
+                ${ccBadges.length ? `<div class="flex flex-wrap gap-1 mt-1">${ccBadges.join('')}</div>` : ''}
               </td>
               <td class="py-1.5 px-3 text-right whitespace-nowrap">
                 ${r.isExtra ? `
@@ -9702,6 +9992,7 @@
       { id: 'evondos-licens', label: 'Crystal / Evondos Licens', icon: 'fa-calendar-check', tone: 'emerald', run: () => switchTab('evondosLicens') },
       { id: 'evondos-garanti', label: 'Evondos Garantiflöde', icon: 'fa-kit-medical', tone: 'emerald', run: () => switchTab('evondosGaranti') },
       { id: 'lagerkontroll', label: 'Lagerkontroll', icon: 'fa-clipboard-check', tone: 'emerald', run: () => switchTab('lagerkontroll') },
+      { id: 'aktiviteter', label: 'Pågående Aktiviteter', icon: 'fa-clipboard-list', tone: 'amber', run: () => switchTab('aktiviteter') },
       { id: 'antal-rekond', label: 'Antal rekondade', icon: 'fa-chart-column', tone: 'default', run: () => switchTab('rekondCount') },
       { id: 'konvertera', label: 'Konvertera fil', icon: 'fa-arrows-rotate', tone: 'default', run: () => switchTab('convert') },
       { id: 'lankar', label: 'Länkar', icon: 'fa-compass', tone: 'default', run: () => switchTab('links') },
@@ -9848,6 +10139,9 @@
   <!-- ==================== EVONDOS LICENS (3-ÅRSBEVAKNING) & INDIVIDINFO FRÅN CRYSTAL ==================== -->
   <script src="evondos/crystal-individinfo.js"></script>
   <script src="evondos/evondos-licens.js"></script>
+
+  <!-- ==================== PÅGÅENDE AKTIVITETER & KORSKOLL ==================== -->
+  <script src="aktiviteter/aktiviteter.js"></script>
 
   <!-- ==================== EVONDOS GARANTIFLÖDE (SEPARAT FIREBASE) ==================== -->
   <script type="module" src="evondos-garanti/evondos-garanti.js"></script>

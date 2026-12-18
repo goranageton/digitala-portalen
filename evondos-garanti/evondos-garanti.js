@@ -464,11 +464,13 @@ function subscribeToCases() {
       }
 
       render();
+      window.portalAktivitetKorskoll?.notifyUpdated?.();
     },
     err => {
       state.dbLoading = false;
       state.dbError = err?.message || 'Kunde inte läsa från Firestore (warranty_cases).';
       render();
+      window.portalAktivitetKorskoll?.notifyUpdated?.();
     }
   );
 }
@@ -491,6 +493,7 @@ onAuthStateChanged(evondosAuth, user => {
     state.batchScanResult = null;
     state.modal.open = false;
     render();
+    window.portalAktivitetKorskoll?.notifyUpdated?.();
   }
 });
 
@@ -1016,12 +1019,18 @@ export function render() {
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[#27272c]/70 text-xs">
-                  ${paged.slice.map(c => `
-                    <tr class="hover:bg-[#1f1f24]/60">
+                  ${paged.slice.map(c => {
+                    const inLager81 = c.status === 'Inväntar från kund' &&
+                      window.portalAktivitetKorskoll?.isInLager81?.(c.individualNumber, c.serialNumber, (c.prefix || '') + (c.serialNumber || ''));
+                    return `
+                    <tr class="hover:bg-[#1f1f24]/60 ${inLager81 ? 'bg-amber-500/5' : ''}">
                       <td class="px-4 py-2.5 font-mono font-bold text-zinc-100 whitespace-nowrap">
                         ${escapeHtml((c.prefix || '') + (c.serialNumber || '')) || '–'}
                       </td>
-                      <td class="px-4 py-2.5 font-mono text-zinc-300 whitespace-nowrap">${escapeHtml(c.individualNumber || '–')}</td>
+                      <td class="px-4 py-2.5 font-mono text-zinc-300 whitespace-nowrap">
+                        <div>${escapeHtml(c.individualNumber || '–')}</div>
+                        ${inLager81 ? '<span class="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">📍 Finns på Lager 81</span>' : ''}
+                      </td>
                       <td class="px-4 py-2.5">${renderStatusBadge(c.status)}</td>
                       <td class="px-4 py-2.5 text-zinc-300 max-w-xs truncate" title="${escapeHtml(c.description || '')}">${escapeHtml(c.description || '–')}</td>
                       <td class="px-4 py-2.5 font-mono text-zinc-400 whitespace-nowrap">${escapeHtml(c.date || '–')}</td>
@@ -1032,7 +1041,8 @@ export function render() {
                         </button>
                       </td>
                     </tr>
-                  `).join('')}
+                  `;
+                  }).join('')}
                 </tbody>
               </table>`
           }
@@ -1658,6 +1668,20 @@ window.portalEvondosGaranti = {
   onTabActivated,
   setPage,
   setPageSize
+};
+
+window.portalEvondosGarantiBridge = {
+  getWaitingCustomerCases() {
+    return state.cases.filter(c => c && c.status === 'Inväntar från kund');
+  },
+  getStatus() {
+    return {
+      authReady: Boolean(state.authReady),
+      signedIn: Boolean(state.user),
+      loading: Boolean(state.dbLoading),
+      error: state.dbError || null
+    };
+  }
 };
 
 if (document.readyState === 'loading') {
