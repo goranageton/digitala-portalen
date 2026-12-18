@@ -1026,8 +1026,8 @@ export function render() {
                       window.portalAktivitetKorskoll?.isInLager81?.(c.individualNumber, c.serialNumber, fullSerial);
                     return `
                     <tr class="hover:bg-[#1f1f24]/60 ${inLager81 ? 'bg-amber-500/5' : ''}">
-                      <td class="px-4 py-2.5 font-mono font-bold text-zinc-100 whitespace-nowrap">
-                        <div class="inline-flex items-center gap-1.5">
+                      <td class="px-4 py-2.5 align-top font-mono font-bold text-zinc-100 whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5 min-h-[24px]">
                           <span>${escapeHtml(fullSerial) || '–'}</span>
                           ${fullSerial && fullSerial !== '-' ? `
                             <button type="button" class="eg-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${escapeHtml(fullSerial)}" title="Kopiera serienummer">
@@ -1036,8 +1036,8 @@ export function render() {
                           ` : ''}
                         </div>
                       </td>
-                      <td class="px-4 py-2.5 font-mono text-zinc-300 whitespace-nowrap">
-                        <div class="inline-flex items-center gap-1.5">
+                      <td class="px-4 py-2.5 align-top font-mono text-zinc-300 whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5 min-h-[24px]">
                           <span>${escapeHtml(indNr) || '–'}</span>
                           ${indNr && indNr !== '-' ? `
                             <button type="button" class="eg-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${escapeHtml(indNr)}" title="Kopiera individnummer">
@@ -1045,14 +1045,14 @@ export function render() {
                             </button>
                           ` : ''}
                         </div>
-                        ${inLager81 ? '<div><span class="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">📍 Finns på Lager 81</span></div>' : ''}
+                        ${inLager81 ? '<div class="mt-1"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35">📍 Finns på Lager 81</span></div>' : ''}
                       </td>
-                      <td class="px-4 py-2.5">${renderStatusBadge(c.status)}</td>
-                      <td class="px-4 py-2.5 text-zinc-300 max-w-xs truncate" title="${escapeHtml(c.description || '')}">${escapeHtml(c.description || '–')}</td>
-                      <td class="px-4 py-2.5 font-mono text-zinc-400 whitespace-nowrap">${escapeHtml(c.date || '–')}</td>
-                      <td class="px-4 py-2.5 font-mono text-zinc-500 whitespace-nowrap">${escapeHtml(formatTs(c.updatedAt))}</td>
-                      <td class="px-4 py-2.5 text-right whitespace-nowrap">
-                        <button type="button" class="eg-btn-edit px-2.5 py-1 rounded-lg bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs" data-id="${escapeHtml(c.id)}">
+                      <td class="px-4 py-2.5 align-top"><div class="inline-flex items-center min-h-[24px]">${renderStatusBadge(c.status)}</div></td>
+                      <td class="px-4 py-2.5 align-top text-zinc-300 max-w-xs truncate" title="${escapeHtml(c.description || '')}"><div class="leading-6 truncate">${escapeHtml(c.description || '–')}</div></td>
+                      <td class="px-4 py-2.5 align-top font-mono text-zinc-400 whitespace-nowrap"><div class="inline-flex items-center min-h-[24px]">${escapeHtml(c.date || '–')}</div></td>
+                      <td class="px-4 py-2.5 align-top font-mono text-zinc-500 whitespace-nowrap"><div class="inline-flex items-center min-h-[24px]">${escapeHtml(formatTs(c.updatedAt))}</div></td>
+                      <td class="px-4 py-2.5 align-top text-right whitespace-nowrap">
+                        <button type="button" class="eg-btn-edit px-2.5 h-6 rounded-lg bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs inline-flex items-center cursor-pointer" data-id="${escapeHtml(c.id)}">
                           Redigera
                         </button>
                       </td>
