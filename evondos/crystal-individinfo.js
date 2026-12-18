@@ -1954,12 +1954,35 @@
               <tbody class="divide-y divide-[#27272c]/70">
                 ${slice.length === 0
                   ? '<tr><td colspan="12" class="p-8 text-center text-zinc-500">Inga rader matchar det valda filtret.</td></tr>'
-                  : slice.map(r => `
+                  : slice.map(r => {
+                    const individVal = String(r.individ || '').trim();
+                    const serienrVal = String(r.serienr || '').trim();
+                    const hasIndivid = Boolean(individVal && individVal !== '-' && individVal !== '–');
+                    const hasSerienr = Boolean(serienrVal && serienrVal !== '-' && serienrVal !== '–');
+                    return `
                     <tr class="hover:bg-[#1f1f24]/60 ${r.isDeviation ? 'bg-rose-500/5' : ''}">
-                      <td class="px-3 py-2 font-mono font-bold text-zinc-100 whitespace-nowrap">${esc(r.individ || '–')}</td>
+                      <td class="px-3 py-2 font-mono font-bold text-zinc-100 whitespace-nowrap" style="white-space: nowrap;">
+                        <div style="display: inline-flex; align-items: center; gap: 6px;">
+                          <span>${esc(individVal || '–')}</span>
+                          ${hasIndivid ? `
+                            <button type="button" class="ci-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${esc(individVal)}" title="Kopiera individnummer">
+                              <i class="fa-regular fa-copy text-[11px]"></i>
+                            </button>
+                          ` : ''}
+                        </div>
+                      </td>
                       <td class="px-3 py-2 font-mono text-zinc-200 whitespace-nowrap">${esc(r.artikel || '–')}</td>
                       <td class="px-3 py-2 text-zinc-300 max-w-[200px] truncate" title="${esc(r.benamning)}">${esc(r.benamning || '–')}</td>
-                      <td class="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap">${esc(r.serienr || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap" style="white-space: nowrap;">
+                        <div style="display: inline-flex; align-items: center; gap: 6px;">
+                          <span>${esc(serienrVal || '–')}</span>
+                          ${hasSerienr ? `
+                            <button type="button" class="ci-btn-copy w-6 h-6 rounded-lg bg-[#111114] border border-[#27272c] text-zinc-400 hover:bg-blue-600 hover:border-blue-500 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-copy="${esc(serienrVal)}" title="Kopiera serienummer">
+                              <i class="fa-regular fa-copy text-[11px]"></i>
+                            </button>
+                          ` : ''}
+                        </div>
+                      </td>
                       <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${esc(r.isokod || '–')}</td>
                       <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${esc(r.anskaffningsdatum || '–')}</td>
                       <td class="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap">${esc(r.skrotningsdatum || '–')}</td>
@@ -1972,7 +1995,8 @@
                       <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${fmtKr(r.anskaffningsvarde)}</td>
                       <td class="px-3 py-2 text-zinc-400 whitespace-nowrap">${esc(r.artikelAnsvar || '–')}</td>
                     </tr>
-                  `).join('')
+                  `;
+                  }).join('')
                 }
               </tbody>
             </table>
@@ -2261,6 +2285,42 @@
     if (prevBtn) prevBtn.onclick = () => { state.page = Math.max(1, state.page - 1); render(); };
     const nextBtn = document.getElementById('ci-page-next');
     if (nextBtn) nextBtn.onclick = () => { state.page += 1; render(); };
+
+    root.querySelectorAll('.ci-btn-copy').forEach(btn => {
+      btn.onclick = async e => {
+        e.stopPropagation();
+        e.preventDefault();
+        const val = btn.getAttribute('data-copy') || '';
+        if (!val) return;
+        let ok = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(val);
+            ok = true;
+          }
+        } catch (_) {}
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (_) {}
+        }
+        if (ok) {
+          const origHtml = btn.innerHTML;
+          btn.innerHTML = '<i class="fa-solid fa-check text-[11px] text-emerald-300"></i>';
+          window.showToast?.(`Kopierat: ${val}`);
+          setTimeout(() => {
+            btn.innerHTML = origHtml;
+          }, 1500);
+        }
+      };
+    });
   }
 
   window.portalCrystalIndividinfo = {
