@@ -446,7 +446,10 @@
       list = list.filter(r => f.skrotPeriod.length === 4 ? r.skrotYear === f.skrotPeriod : r.skrotMonth === f.skrotPeriod);
     }
     if (f.artikel !== 'ALL') list = list.filter(r => (r.artikel || '–') === f.artikel);
-    if (f.individstatus !== 'ALL') list = list.filter(r => (r.individstatus || '–') === f.individstatus);
+    if (f.individstatus !== 'ALL') {
+      const targetInd = String(f.individstatus).trim().toLowerCase();
+      list = list.filter(r => String(r.individstatus || '–').trim().toLowerCase() === targetInd);
+    }
     if (f.artikelstatus !== 'ALL') list = list.filter(r => (r.artikelstatus || '–') === f.artikelstatus);
     if (f.isokod !== 'ALL') list = list.filter(r => (r.isokod || '–') === f.isokod);
     if (f.artikelAnsvar !== 'ALL') list = list.filter(r => (r.artikelAnsvar || '–') === f.artikelAnsvar);
@@ -486,6 +489,9 @@
     const scrappedRestvarde = scrappedAll.reduce((s, r) => s + (r.restvarde || 0), 0);
     const scrappedAnskaffning = scrappedAll.reduce((s, r) => s + (r.anskaffningsvarde || 0), 0);
     const deviations = enriched.filter(r => r.isDeviation).length;
+    const normStatus = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const inStockCount = enriched.filter(r => normStatus(r.individstatus) === 'individen finns på lager').length;
+    const rentedOutCount = enriched.filter(r => normStatus(r.individstatus) === 'uthyrd').length;
 
     // Topp-artiklar beräknas alltid på hela datasetet så användaren kan växla/toggla mellan artiklar
     const artMap = new Map();
@@ -567,6 +573,8 @@
       scrappedRestvarde,
       scrappedAnskaffning,
       deviations,
+      inStockCount,
+      rentedOutCount,
       bySkrotningskod,
       byMonth,
       topArticles,
@@ -1788,6 +1796,11 @@
     const uniqueArticles = uniqueValues(r => r.artikel);
 
     const sortArrow = (col) => state.sortBy === col ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+    const activeIndNorm = String(state.filters.individstatus || '').trim().toLowerCase();
+    const isInStockActive = activeIndNorm === 'individen finns på lager';
+    const isRentedActive = activeIndNorm === 'uthyrd';
+    const matchedInStock = indStatuses.find(v => v.trim().toLowerCase() === 'individen finns på lager') || 'Individen finns på lager';
+    const matchedRented = indStatuses.find(v => v.trim().toLowerCase() === 'uthyrd') || 'Uthyrd';
 
     root.innerHTML = `
       <div class="space-y-4">
@@ -1828,8 +1841,8 @@
           </div>
         </div>
 
-        <!-- 6 KPI-kort (2x3 rutnät) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <!-- 8 KPI-kort (2x4 rutnät) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'ALL' ? 'bg-[#1f1f24] border-zinc-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="ALL">
             <div class="text-xs font-semibold text-zinc-400">Totalt individer</div>
             <div class="text-2xl font-bold font-mono text-zinc-100 mt-1">${stats.total.toLocaleString('sv-SE')} st</div>
@@ -1864,6 +1877,18 @@
             <div class="text-xs font-semibold text-rose-300">⚠️ Avvikelser</div>
             <div class="text-2xl font-bold font-mono ${stats.deviations > 0 ? 'text-rose-300' : 'text-zinc-500'} mt-1">${stats.deviations.toLocaleString('sv-SE')} st</div>
             <div class="text-[11px] text-zinc-500 mt-0.5">Saknat datum/kod eller aktiv status</div>
+          </button>
+
+          <button type="button" class="ci-status-kpi-btn p-4 rounded-xl border text-left transition cursor-pointer ${isInStockActive ? 'bg-[#1f1f24] border-cyan-400 ring-1 ring-cyan-400/40' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-status-kpi="${esc(matchedInStock)}">
+            <div class="text-xs font-semibold text-cyan-300">På lager</div>
+            <div class="text-2xl font-bold font-mono text-cyan-300 mt-1">${stats.inStockCount.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">Individen finns på lager</div>
+          </button>
+
+          <button type="button" class="ci-status-kpi-btn p-4 rounded-xl border text-left transition cursor-pointer ${isRentedActive ? 'bg-[#1f1f24] border-violet-400 ring-1 ring-violet-400/40' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-status-kpi="${esc(matchedRented)}">
+            <div class="text-xs font-semibold text-violet-300">Uthyrd</div>
+            <div class="text-2xl font-bold font-mono text-violet-300 mt-1">${stats.rentedOutCount.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">Individstatus: Uthyrd</div>
           </button>
         </div>
 
@@ -1902,7 +1927,7 @@
             </select>
             <select id="ci-f-indstatus" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
               <option value="ALL">Alla individstatus</option>
-              ${indStatuses.map(v => `<option value="${esc(v)}" ${state.filters.individstatus === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+              ${indStatuses.map(v => `<option value="${esc(v)}" ${activeIndNorm === v.trim().toLowerCase() ? 'selected' : ''}>${esc(v)}</option>`).join('')}
             </select>
             <select id="ci-f-artstatus" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
               <option value="ALL">Alla artikelstatus</option>
@@ -2101,6 +2126,17 @@
     root.querySelectorAll('.ci-kpi-btn').forEach(btn => {
       btn.onclick = () => {
         state.kpiFilter = btn.getAttribute('data-kpi') || 'ALL';
+        state.page = 1;
+        render();
+      };
+    });
+
+    root.querySelectorAll('.ci-status-kpi-btn').forEach(btn => {
+      btn.onclick = () => {
+        const target = btn.getAttribute('data-status-kpi') || 'ALL';
+        const curNorm = String(state.filters.individstatus || '').trim().toLowerCase();
+        const targetNorm = target.trim().toLowerCase();
+        state.filters.individstatus = curNorm === targetNorm ? 'ALL' : target;
         state.page = 1;
         render();
       };
