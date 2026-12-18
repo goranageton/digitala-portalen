@@ -1025,8 +1025,8 @@ export function render() {
                     const inLager81 = c.status === 'Inväntar från kund' &&
                       window.portalAktivitetKorskoll?.isInLager81?.(c.individualNumber, c.serialNumber, fullSerial);
                     return `
-                    <tr class="hover:bg-[#1f1f24]/60 ${inLager81 ? 'bg-amber-500/5' : ''}">
-                      <td class="px-4 py-2.5 align-top font-mono font-bold text-zinc-100 whitespace-nowrap">
+                    <tr class="${inLager81 ? 'bg-[rgba(245,158,11,0.08)] hover:bg-[rgba(245,158,11,0.14)]' : 'hover:bg-[#1f1f24]/60'}">
+                      <td class="px-4 py-2.5 align-top font-mono font-bold text-zinc-100 whitespace-nowrap" ${inLager81 ? 'style="border-left: 3px solid #f59e0b;"' : ''}>
                         <div class="inline-flex items-center gap-1.5 min-h-[24px]">
                           <span>${escapeHtml(fullSerial) || '–'}</span>
                           ${fullSerial && fullSerial !== '-' ? `
