@@ -1,0 +1,1205 @@
+// ==================== INDIVIDINFO FRÅN CRYSTAL (SEPARAT LÄGE I EVONDOS LICENS) ====================
+(function () {
+  'use strict';
+
+  const IDB_NAME = 'portal_crystal_individinfo_db';
+  const IDB_STORE = 'datasets';
+  const IDB_KEY = 'current';
+  const PREFS_KEY = 'portal_crystal_individinfo_prefs';
+  const SUPABASE_ROW_ID = 'crystal_individinfo';
+  const BYTE_AV_ARTIKELNR = 'byte av artikelnummer';
+  const EJ_SKROTAD = 'Ej skrotad';
+
+  function esc(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function toIsoDate(date) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+  }
+
+  function parseCrystalDate(val) {
+    if (val === null || val === undefined || val === '') return '';
+    if (val instanceof Date && !Number.isNaN(val.getTime())) return toIsoDate(val);
+    if (typeof val === 'number' && val > 20000 && val < 90000) {
+      const utcMs = Math.round((val - 25569) * 86400 * 1000);
+      const d = new Date(utcMs);
+      if (!Number.isNaN(d.getTime())) {
+        return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+      }
+    }
+    const s = String(val).trim();
+    if (!s) return '';
+
+    const iso = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (iso) return `${iso[1]}-${pad2(iso[2])}-${pad2(iso[3])}`;
+
+    const mdy = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+    if (mdy) {
+      const a = parseInt(mdy[1], 10);
+      const b = parseInt(mdy[2], 10);
+      const y = parseInt(mdy[3], 10);
+      let month = a;
+      let day = b;
+      if (a > 12 && b <= 12) {
+        day = a;
+        month = b;
+      }
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return `${y}-${pad2(month)}-${pad2(day)}`;
+      }
+    }
+    return '';
+  }
+
+  function parseSafeAmount(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? Math.round(val) : 0;
+    const raw = String(val ?? '').trim();
+    if (!raw) return 0;
+    const cleaned = raw
+      .replace(/kr/gi, '')
+      .replace(/\u00A0/g, '')
+      .replace(/\s+/g, '')
+      .replace(/,(?=\d{3}\b)/g, '')
+      .replace(',', '.');
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? Math.round(n) : 0;
+  }
+
+  function fmtKr(n) {
+    const num = Number(n);
+    return `${(Number.isFinite(num) ? Math.round(num) : 0).toLocaleString('sv-SE')} kr`;
+  }
+
+  function diffDaysBetweenIso(startIso, endIso) {
+    if (!startIso || !endIso) return null;
+    const m1 = String(startIso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const m2 = String(endIso).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m1 || !m2) return null;
+    const d1 = new Date(parseInt(m1[1], 10), parseInt(m1[2], 10) - 1, parseInt(m1[3], 10));
+    const d2 = new Date(parseInt(m2[1], 10), parseInt(m2[2], 10) - 1, parseInt(m2[3], 10));
+    const diff = Math.round((d2.getTime() - d1.getTime()) / 86400000);
+    return diff >= 0 ? diff : null;
+  }
+
+  // ==================== TÅLIG RUBRIKTOLKNING ====================
+  function normalizeHeaderText(h) {
+    return String(h ?? '')
+      .replace(/\u00AD/g, '')
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/([a-zåäöA-ZÅÄÖ])-\s*([a-zåäöA-ZÅÄÖ])/g, '$1$2')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
+      .replace(/w/g, 'vv');
+  }
+
+  function compactHeaderText(h) {
+    return normalizeHeaderText(h).replace(/[^a-zåäö0-9]/g, '');
+  }
+
+  function findHeaderColumnIndex(headersNorm, headersCompact, candidates) {
+    for (let c = 0; c < candidates.length; c++) {
+      const candNorm = normalizeHeaderText(candidates[c]);
+      const candComp = compactHeaderText(candidates[c]);
+      const exactIdx = headersNorm.findIndex((h, i) => h === candNorm || headersCompact[i] === candComp);
+      if (exactIdx !== -1) return exactIdx;
+    }
+    for (let c = 0; c < candidates.length; c++) {
+      const candComp = compactHeaderText(candidates[c]);
+      if (candComp.length < 4) continue;
+      const partialIdx = headersCompact.findIndex(h => h.includes(candComp));
+      if (partialIdx !== -1) return partialIdx;
+    }
+    return -1;
+  }
+
+  function parseCrystalWorkbookRows(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new Error('Excel-filen är tom.');
+    }
+
+    let headerRowIdx = -1;
+    for (let r = 0; r < Math.min(rows.length, 30); r++) {
+      const row = rows[r];
+      if (!Array.isArray(row)) continue;
+      const compacts = row.map(compactHeaderText);
+      const hasIndivid = compacts.some(c => c === 'individ' || c === 'individnr' || c === 'individnummer');
+      const hasArtikel = compacts.some(c => c === 'artikel' || c === 'artikelnr' || c === 'artikelnummer');
+      if (hasIndivid && hasArtikel) {
+        headerRowIdx = r;
+        break;
+      }
+    }
+
+    if (headerRowIdx === -1) {
+      throw new Error('Kunde inte hitta rubrikraden (saknar kolumnerna Individ och Artikel).');
+    }
+
+    const headerRow = rows[headerRowIdx];
+    const headersNorm = headerRow.map(normalizeHeaderText);
+    const headersCompact = headerRow.map(compactHeaderText);
+
+    const col = {
+      individ: findHeaderColumnIndex(headersNorm, headersCompact, ['Individ', 'Individnr', 'Individnummer']),
+      artikel: findHeaderColumnIndex(headersNorm, headersCompact, ['Artikel', 'Artikelnr', 'Artikelnummer']),
+      benamning: findHeaderColumnIndex(headersNorm, headersCompact, ['Artikel benämning', 'Artikelbenämning', 'Benämning']),
+      serienr: findHeaderColumnIndex(headersNorm, headersCompact, ['Serienr', 'Serienummer']),
+      isokod: findHeaderColumnIndex(headersNorm, headersCompact, ['ISOkod', 'ISO-kod', 'ISO kod']),
+      anskaffningsdatum: findHeaderColumnIndex(headersNorm, headersCompact, ['Anskaffningsdatum', 'Anskaffnings-datum']),
+      inkopspris: findHeaderColumnIndex(headersNorm, headersCompact, ['Inköpspris', 'Inköps-pris']),
+      anskaffningsvarde: findHeaderColumnIndex(headersNorm, headersCompact, ['Anskaffningsvärde', 'Anskaffningsv-ärde', 'Anskaffnings-värde']),
+      skrotningsdatum: findHeaderColumnIndex(headersNorm, headersCompact, ['Skrotningsdatum', 'Skrotnings-datum']),
+      avskrivningsregel: findHeaderColumnIndex(headersNorm, headersCompact, ['Avskrivningsregel', 'Avskrivnings-regel']),
+      avvikandeAvskrivningsregel: findHeaderColumnIndex(headersNorm, headersCompact, ['Avvikande avskrivningsregel', 'Awikande avskrivningsregel', 'Avvikande avskrivnings-regel']),
+      individstatus: findHeaderColumnIndex(headersNorm, headersCompact, ['Individstatus', 'Individ-status']),
+      artikelstatus: findHeaderColumnIndex(headersNorm, headersCompact, ['Artikel status', 'Artikelstatus', 'Artikel-status']),
+      skrotningskod: findHeaderColumnIndex(headersNorm, headersCompact, ['Skrotningskod', 'Skrotnings-kod']),
+      restvarde: findHeaderColumnIndex(headersNorm, headersCompact, ['Restvärde', 'Rest-värde']),
+      artikelAnsvar: findHeaderColumnIndex(headersNorm, headersCompact, ['Artikel ansvar', 'Artikelansvar', 'Artikel-ansvar'])
+    };
+
+    const records = [];
+    for (let r = headerRowIdx + 1; r < rows.length; r++) {
+      const row = rows[r];
+      if (!Array.isArray(row)) continue;
+
+      const individ = col.individ !== -1 ? String(row[col.individ] ?? '').trim() : '';
+      const artikel = col.artikel !== -1 ? String(row[col.artikel] ?? '').trim() : '';
+      const serienr = col.serienr !== -1 ? String(row[col.serienr] ?? '').trim() : '';
+      const firstCellNorm = normalizeHeaderText(row[0]);
+
+      // Hoppa över tomrader, sidrubriker och totalsummor
+      if (
+        (!individ && !artikel && !serienr) ||
+        firstCellNorm === 'individ' ||
+        firstCellNorm.startsWith('summa') ||
+        firstCellNorm.startsWith('totalt') ||
+        firstCellNorm.startsWith('sida ')
+      ) {
+        continue;
+      }
+
+      const rawSkrotKod = col.skrotningskod !== -1 ? String(row[col.skrotningskod] ?? '').trim() : '';
+      const skrotningskod = (!rawSkrotKod || rawSkrotKod.toLowerCase() === 'ej skrotad') ? EJ_SKROTAD : rawSkrotKod;
+      const skrotningsdatum = col.skrotningsdatum !== -1 ? parseCrystalDate(row[col.skrotningsdatum]) : '';
+
+      // Behåll ALLA rader inklusive Byte av artikelnummer!
+      records.push({
+        individ,
+        artikel,
+        benamning: col.benamning !== -1 ? String(row[col.benamning] ?? '').trim() : '',
+        serienr,
+        isokod: col.isokod !== -1 ? String(row[col.isokod] ?? '').trim() : '',
+        anskaffningsdatum: col.anskaffningsdatum !== -1 ? parseCrystalDate(row[col.anskaffningsdatum]) : '',
+        inkopspris: col.inkopspris !== -1 ? parseSafeAmount(row[col.inkopspris]) : 0,
+        anskaffningsvarde: col.anskaffningsvarde !== -1 ? parseSafeAmount(row[col.anskaffningsvarde]) : 0,
+        skrotningsdatum,
+        avskrivningsregel: col.avskrivningsregel !== -1 ? String(row[col.avskrivningsregel] ?? '').trim() : '',
+        avvikandeAvskrivningsregel: col.avvikandeAvskrivningsregel !== -1 ? String(row[col.avvikandeAvskrivningsregel] ?? '').trim() : '',
+        individstatus: col.individstatus !== -1 ? String(row[col.individstatus] ?? '').trim() : '',
+        artikelstatus: col.artikelstatus !== -1 ? String(row[col.artikelstatus] ?? '').trim() : '',
+        skrotningskod,
+        restvarde: col.restvarde !== -1 ? parseSafeAmount(row[col.restvarde]) : 0,
+        artikelAnsvar: col.artikelAnsvar !== -1 ? String(row[col.artikelAnsvar] ?? '').trim() : ''
+      });
+    }
+
+    if (records.length === 0) {
+      throw new Error('Inga individer hittades i Excel-filen.');
+    }
+
+    return records;
+  }
+
+  function enrichCrystalRecord(rec, currentYearStr) {
+    const skrotKod = rec.skrotningskod || EJ_SKROTAD;
+    const hasActiveScrapCode = skrotKod.toLowerCase() !== 'ej skrotad';
+    const hasScrapDate = Boolean(rec.skrotningsdatum);
+    const isScrapped = hasActiveScrapCode || hasScrapDate;
+    const isByteAvArtnr = skrotKod.toLowerCase() === BYTE_AV_ARTIKELNR;
+    const scrappedThisYear = Boolean(rec.skrotningsdatum && rec.skrotningsdatum.startsWith(currentYearStr));
+    const normIndStatus = String(rec.individstatus || '').trim().toLowerCase();
+
+    const missingDateOnCode = hasActiveScrapCode && !hasScrapDate;
+    const missingCodeOnDate = !hasActiveScrapCode && hasScrapDate;
+    const activeStatusWhileScrapped = isScrapped && (normIndStatus === 'uthyrd' || normIndStatus === 'individen finns på lager');
+    const isDeviation = missingDateOnCode || missingCodeOnDate || activeStatusWhileScrapped;
+
+    const lifespanDays = (rec.anskaffningsdatum && rec.skrotningsdatum)
+      ? diffDaysBetweenIso(rec.anskaffningsdatum, rec.skrotningsdatum)
+      : null;
+
+    return {
+      ...rec,
+      skrotningskod: skrotKod,
+      hasActiveScrapCode,
+      hasScrapDate,
+      isScrapped,
+      isByteAvArtnr,
+      scrappedThisYear,
+      isDeviation,
+      deviationReason: [
+        missingDateOnCode ? 'Skrotningskod saknar Skrotningsdatum' : '',
+        missingCodeOnDate ? 'Skrotningsdatum saknar Skrotningskod' : '',
+        activeStatusWhileScrapped ? 'Skrotad men status "' + rec.individstatus + '"' : ''
+      ].filter(Boolean).join(' · '),
+      lifespanDays,
+      skrotYear: rec.skrotningsdatum ? rec.skrotningsdatum.slice(0, 4) : '',
+      skrotMonth: rec.skrotningsdatum ? rec.skrotningsdatum.slice(0, 7) : ''
+    };
+  }
+
+  // ==================== INDEXEDDB + SUPABASE LAGRING ====================
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        resolve(null);
+        return;
+      }
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveDatasetToIdb(dataset) {
+    try {
+      const db = await openIdb();
+      if (!db) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(dataset, IDB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
+
+  async function loadDatasetFromIdb() {
+    try {
+      const db = await openIdb();
+      if (!db) return null;
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function clearDatasetInIdb() {
+    try {
+      const db = await openIdb();
+      if (!db) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).delete(IDB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
+
+  async function syncDatasetToSupabase(dataset) {
+    const client = window.portalSupabaseClient;
+    if (!client) return;
+    try {
+      await client.from('inventory_state').upsert({
+        id: SUPABASE_ROW_ID,
+        payload: dataset,
+        updated_at: new Date().toISOString()
+      });
+    } catch (_) {}
+  }
+
+  async function loadDatasetFromSupabase() {
+    const client = window.portalSupabaseClient;
+    if (!client) return null;
+    try {
+      const { data, error } = await client
+        .from('inventory_state')
+        .select('payload, updated_at')
+        .eq('id', SUPABASE_ROW_ID)
+        .maybeSingle();
+      if (error || !data || !data.payload) return null;
+      return data.payload;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ==================== TILLSTÅND ====================
+  const state = {
+    initialized: false,
+    loading: false,
+    fileName: '',
+    importedAt: '',
+    records: [],
+    kpiFilter: 'ALL', // 'ALL' | 'SCRAPPED' | 'ACTIVE' | 'SCRAPPED_THIS_YEAR' | 'RESIDUAL_SCRAPPED' | 'DEVIATIONS'
+    filters: {
+      skrotningskod: 'ALL',
+      hideByteAvArtnr: false,
+      skrotPeriod: 'ALL', // YYYY or YYYY-MM
+      individstatus: 'ALL',
+      artikelstatus: 'ALL',
+      isokod: 'ALL',
+      artikelAnsvar: 'ALL',
+      search: ''
+    },
+    sortBy: 'restvarde',
+    sortDir: 'desc',
+    page: 1,
+    pageSize: 50,
+    statsOpen: true,
+    statsMetric: 'count', // 'count' | 'restvarde' | 'anskaffningsvarde'
+    exportMenuOpen: false
+  };
+
+  function loadPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (typeof p.statsOpen === 'boolean') state.statsOpen = p.statsOpen;
+      if (p.statsMetric) state.statsMetric = p.statsMetric;
+      if (Number(p.pageSize) >= 25) state.pageSize = Number(p.pageSize);
+    } catch (_) {}
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        statsOpen: state.statsOpen,
+        statsMetric: state.statsMetric,
+        pageSize: state.pageSize
+      }));
+    } catch (_) {}
+  }
+
+  async function initStorage() {
+    if (state.initialized) return;
+    state.initialized = true;
+    loadPrefs();
+
+    const localData = await loadDatasetFromIdb();
+    if (localData && Array.isArray(localData.records)) {
+      state.fileName = localData.fileName || '';
+      state.importedAt = localData.importedAt || '';
+      state.records = localData.records;
+      render();
+    }
+
+    const cloudData = await loadDatasetFromSupabase();
+    if (cloudData && Array.isArray(cloudData.records)) {
+      const localTs = state.importedAt || '';
+      const cloudTs = cloudData.importedAt || '';
+      if (!state.records.length || (cloudTs && cloudTs > localTs)) {
+        state.fileName = cloudData.fileName || '';
+        state.importedAt = cloudTs;
+        state.records = cloudData.records;
+        await saveDatasetToIdb(cloudData);
+        render();
+      }
+    }
+  }
+
+  function getEnrichedRecords() {
+    const yearStr = String(new Date().getFullYear());
+    return state.records.map(r => enrichCrystalRecord(r, yearStr));
+  }
+
+  function getFilteredRecords(enriched) {
+    const f = state.filters;
+    let list = enriched;
+
+    if (state.kpiFilter === 'SCRAPPED') list = list.filter(r => r.isScrapped);
+    else if (state.kpiFilter === 'ACTIVE') list = list.filter(r => !r.isScrapped);
+    else if (state.kpiFilter === 'SCRAPPED_THIS_YEAR') list = list.filter(r => r.scrappedThisYear);
+    else if (state.kpiFilter === 'RESIDUAL_SCRAPPED') list = list.filter(r => r.isScrapped && r.restvarde > 0);
+    else if (state.kpiFilter === 'DEVIATIONS') list = list.filter(r => r.isDeviation);
+
+    if (f.hideByteAvArtnr) list = list.filter(r => !r.isByteAvArtnr);
+    if (f.skrotningskod !== 'ALL') list = list.filter(r => r.skrotningskod === f.skrotningskod);
+    if (f.skrotPeriod !== 'ALL') {
+      list = list.filter(r => f.skrotPeriod.length === 4 ? r.skrotYear === f.skrotPeriod : r.skrotMonth === f.skrotPeriod);
+    }
+    if (f.individstatus !== 'ALL') list = list.filter(r => (r.individstatus || '–') === f.individstatus);
+    if (f.artikelstatus !== 'ALL') list = list.filter(r => (r.artikelstatus || '–') === f.artikelstatus);
+    if (f.isokod !== 'ALL') list = list.filter(r => (r.isokod || '–') === f.isokod);
+    if (f.artikelAnsvar !== 'ALL') list = list.filter(r => (r.artikelAnsvar || '–') === f.artikelAnsvar);
+
+    const q = f.search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(r => {
+        const fields = [
+          r.individ, r.artikel, r.benamning, r.serienr, r.isokod,
+          r.skrotningskod, r.individstatus, r.artikelstatus, r.artikelAnsvar,
+          r.anskaffningsdatum, r.skrotningsdatum, r.avskrivningsregel, r.deviationReason
+        ];
+        if (window.portalLiveFilter && typeof window.portalLiveFilter.matches === 'function') {
+          return window.portalLiveFilter.matches(fields, q);
+        }
+        const hay = fields.join(' ').toLowerCase();
+        return q.split(/\s+/).filter(Boolean).every(tok => hay.includes(tok));
+      });
+    }
+
+    const dir = state.sortDir === 'asc' ? 1 : -1;
+    const col = state.sortBy;
+    const numCols = new Set(['restvarde', 'anskaffningsvarde', 'inkopspris']);
+    return [...list].sort((a, b) => {
+      if (numCols.has(col)) {
+        return ((Number(a[col]) || 0) - (Number(b[col]) || 0)) * dir;
+      }
+      return String(a[col] || '').localeCompare(String(b[col] || ''), 'sv') * dir;
+    });
+  }
+
+  function computeStats(enriched) {
+    const total = enriched.length;
+    const scrapped = enriched.filter(r => r.isScrapped);
+    const activeCount = total - scrapped.length;
+    const scrappedThisYear = scrapped.filter(r => r.scrappedThisYear).length;
+    const scrappedRestvarde = scrapped.reduce((s, r) => s + (r.restvarde || 0), 0);
+    const scrappedAnskaffning = scrapped.reduce((s, r) => s + (r.anskaffningsvarde || 0), 0);
+    const deviations = enriched.filter(r => r.isDeviation).length;
+
+    // Fördelning per skrotningskod
+    const kodMap = new Map();
+    enriched.forEach(r => {
+      const k = r.skrotningskod || EJ_SKROTAD;
+      const prev = kodMap.get(k) || { kod: k, count: 0, restvarde: 0, anskaffningsvarde: 0 };
+      prev.count += 1;
+      prev.restvarde += r.restvarde || 0;
+      prev.anskaffningsvarde += r.anskaffningsvarde || 0;
+      kodMap.set(k, prev);
+    });
+    const bySkrotningskod = Array.from(kodMap.values()).sort((a, b) => b.count - a.count);
+
+    // Skrotning över tid (år-månad)
+    const timeMap = new Map();
+    scrapped.forEach(r => {
+      if (!r.skrotMonth) return;
+      timeMap.set(r.skrotMonth, (timeMap.get(r.skrotMonth) || 0) + 1);
+    });
+    const byMonth = Array.from(timeMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-18);
+
+    // Topp-artiklar & snittålder
+    const artMap = new Map();
+    let totalLifeDays = 0;
+    let lifeCount = 0;
+    scrapped.forEach(r => {
+      if (r.lifespanDays !== null) {
+        totalLifeDays += r.lifespanDays;
+        lifeCount += 1;
+      }
+      const key = r.artikel || '–';
+      const prev = artMap.get(key) || { artikel: key, benamning: r.benamning || '–', count: 0, lifeDaysSum: 0, lifeDaysN: 0 };
+      prev.count += 1;
+      if (r.lifespanDays !== null) {
+        prev.lifeDaysSum += r.lifespanDays;
+        prev.lifeDaysN += 1;
+      }
+      artMap.set(key, prev);
+    });
+    const topArticles = Array.from(artMap.values()).sort((a, b) => b.count - a.count).slice(0, 8);
+    const avgLifeYears = lifeCount > 0 ? (totalLifeDays / lifeCount / 365.25).toFixed(1) : '–';
+
+    // ISOkod & Artikel ansvar (skrotade)
+    const isoMap = new Map();
+    const ansvarMap = new Map();
+    scrapped.forEach(r => {
+      const iso = r.isokod || 'Saknas';
+      const ans = r.artikelAnsvar || 'Saknas';
+      isoMap.set(iso, (isoMap.get(iso) || 0) + 1);
+      ansvarMap.set(ans, (ansvarMap.get(ans) || 0) + 1);
+    });
+    const topIso = Array.from(isoMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const topAnsvar = Array.from(ansvarMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+    return {
+      total,
+      scrappedCount: scrapped.length,
+      scrappedPct: total ? ((scrapped.length / total) * 100).toFixed(1) : '0.0',
+      activeCount,
+      activePct: total ? ((activeCount / total) * 100).toFixed(1) : '0.0',
+      scrappedThisYear,
+      scrappedRestvarde,
+      scrappedAnskaffning,
+      deviations,
+      bySkrotningskod,
+      byMonth,
+      topArticles,
+      avgLifeYears,
+      topIso,
+      topAnsvar
+    };
+  }
+
+  // ==================== EXCEL IMPORT & EXPORT ====================
+  async function handleFileImport(file) {
+    if (!file) return;
+    if (typeof window.XLSX === 'undefined') {
+      window.showToast?.('Excel-biblioteket (XLSX) är inte laddat.', true);
+      return;
+    }
+    state.loading = true;
+    render();
+    try {
+      const buffer = await file.arrayBuffer();
+      const wb = window.XLSX.read(buffer, { type: 'array', cellDates: true, codepage: 65001 });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+      const records = parseCrystalWorkbookRows(rows);
+
+      const dataset = {
+        fileName: file.name,
+        importedAt: new Date().toISOString(),
+        records
+      };
+      state.fileName = dataset.fileName;
+      state.importedAt = dataset.importedAt;
+      state.records = dataset.records;
+      state.page = 1;
+      state.loading = false;
+
+      await saveDatasetToIdb(dataset);
+      syncDatasetToSupabase(dataset);
+      window.showToast?.(`Läste in ${records.length.toLocaleString('sv-SE')} individer från "${file.name}"`);
+      render();
+    } catch (err) {
+      state.loading = false;
+      window.showToast?.(err?.message || 'Kunde inte läsa in Excel-filen.', true);
+      render();
+    }
+  }
+
+  async function clearDataset() {
+    if (!confirm('Vill du rensa all inläst data i Individinfo från Crystal? (Påverkar inte Evondos Licens)')) return;
+    state.fileName = '';
+    state.importedAt = '';
+    state.records = [];
+    state.kpiFilter = 'ALL';
+    state.page = 1;
+    await clearDatasetInIdb();
+    await syncDatasetToSupabase({ fileName: '', importedAt: new Date().toISOString(), records: [] });
+    render();
+    window.showToast?.('Crystal-data rensad.');
+  }
+
+  function exportRecords(list, labelSuffix) {
+    if (typeof window.XLSX === 'undefined') return;
+    const headers = [
+      'Individ', 'Artikel', 'Artikel benämning', 'Serienr', 'ISOkod',
+      'Anskaffningsdatum', 'Inköpspris', 'Anskaffningsvärde', 'Skrotningsdatum',
+      'Avskrivningsregel', 'Avvikande avskrivningsregel', 'Individstatus',
+      'Artikel status', 'Skrotningskod', 'Restvärde', 'Artikel ansvar'
+    ];
+    const colWidths = [16, 12, 32, 16, 14, 16, 14, 18, 16, 18, 22, 24, 16, 24, 14, 18];
+    const rows = list.map(r => [
+      r.individ || '', r.artikel || '', r.benamning || '', r.serienr || '', r.isokod || '',
+      r.anskaffningsdatum || '', r.inkopspris || 0, r.anskaffningsvarde || 0, r.skrotningsdatum || '',
+      r.avskrivningsregel || '', r.avvikandeAvskrivningsregel || '', r.individstatus || '',
+      r.artikelstatus || '', r.skrotningskod || EJ_SKROTAD, r.restvarde || 0, r.artikelAnsvar || ''
+    ]);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const fileName = `Individinfo_Crystal_${labelSuffix}_${dateStr}.xlsx`;
+
+    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+      window.portalExportPreview.open({
+        title: `Förhandsvisning – Individinfo från Crystal (${labelSuffix})`,
+        fileName,
+        sheets: [{ name: 'Crystal Individinfo', headers, rows, colWidths }],
+        onExported: info => window.showToast?.(`Exporterad till "${info.fileName}"!`)
+      });
+      return;
+    }
+
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.aoa_to_sheet([headers].concat(rows));
+    ws['!cols'] = colWidths.map(wch => ({ wch }));
+    window.XLSX.utils.book_append_sheet(wb, ws, 'Crystal Individinfo');
+    window.XLSX.writeFile(wb, fileName);
+  }
+
+  // ==================== RENDERING ====================
+  function renderStatsBlock(stats) {
+    const metric = state.statsMetric;
+    const maxVal = Math.max(1, ...stats.bySkrotningskod.map(k => k[metric] || 0));
+    const maxMonth = Math.max(1, ...stats.byMonth.map(m => m[1] || 0));
+
+    return `
+      <div class="rounded-2xl bg-[#151519] border border-[#27272c] overflow-hidden">
+        <div class="px-4 py-3 bg-[#111114] border-b border-[#27272c] flex flex-wrap items-center justify-between gap-2">
+          <button id="ci-toggle-stats" type="button" class="flex items-center gap-2 text-sm font-bold text-zinc-100">
+            <i class="fa-solid ${state.statsOpen ? 'fa-chevron-down' : 'fa-chevron-right'} text-xs text-zinc-400"></i>
+            <span>Statistik &amp; Analys</span>
+            <span class="text-xs font-normal text-zinc-400">(Snittålder skrotade: <strong class="font-mono text-zinc-200">${esc(stats.avgLifeYears)} år</strong>)</span>
+          </button>
+          ${state.statsOpen ? `
+            <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-[#070708] border border-[#27272c]">
+              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'count' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="count">Antal</button>
+              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'restvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="restvarde">Restvärde</button>
+              <button type="button" class="ci-stats-metric px-2.5 py-1 rounded-lg text-xs font-semibold ${metric === 'anskaffningsvarde' ? 'bg-[#1f1f24] text-zinc-100' : 'text-zinc-400'}" data-metric="anskaffningsvarde">Anskaffningsvärde</button>
+            </div>
+          ` : ''}
+        </div>
+
+        ${state.statsOpen ? `
+          <div class="p-4 grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <!-- 1. Fördelning per skrotningskod -->
+            <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2.5">
+              <div class="text-xs font-bold text-zinc-200">Fördelning per skrotningskod (klicka för att filtrera)</div>
+              <div class="space-y-1.5 max-h-64 overflow-y-auto custom-scrollbar pr-1">
+                ${stats.bySkrotningskod.map(row => {
+                  const val = row[metric] || 0;
+                  const pctBar = Math.max(2, Math.round((val / maxVal) * 100));
+                  const pctShare = stats.total ? ((row.count / stats.total) * 100).toFixed(1) : '0.0';
+                  const active = state.filters.skrotningskod === row.kod;
+                  return `
+                    <button type="button" class="ci-kod-bar w-full text-left p-2 rounded-lg border transition ${active ? 'bg-[#1f1f24] border-zinc-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kod="${esc(row.kod)}">
+                      <div class="flex items-center justify-between text-xs gap-2 mb-1">
+                        <span class="font-semibold text-zinc-200 truncate">${esc(row.kod)}</span>
+                        <span class="font-mono text-zinc-400 shrink-0">
+                          ${row.count} st (${pctShare}%) · Rest: ${fmtKr(row.restvarde)} · Ansk: ${fmtKr(row.anskaffningsvarde)}
+                        </span>
+                      </div>
+                      <div class="w-full h-1.5 rounded-full bg-[#070708] overflow-hidden">
+                        <div class="h-full rounded-full ${row.kod === EJ_SKROTAD ? 'bg-emerald-400' : 'bg-amber-400'}" style="width:${pctBar}%"></div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- 2. Skrotning över tid -->
+            <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2.5">
+              <div class="text-xs font-bold text-zinc-200">Skrotning över tid (senaste 18 månaderna)</div>
+              ${stats.byMonth.length === 0
+                ? '<div class="text-xs text-zinc-500 py-6 text-center">Inga skrotningsdatum registrerade.</div>'
+                : `<div class="flex items-end gap-1.5 h-44 pt-4">
+                    ${stats.byMonth.map(([ym, cnt]) => {
+                      const hPct = Math.max(6, Math.round((cnt / maxMonth) * 100));
+                      return `
+                        <button type="button" class="ci-month-bar flex-1 flex flex-col items-center justify-end h-full group" data-ym="${esc(ym)}" title="${esc(ym)}: ${cnt} st">
+                          <span class="text-[10px] font-mono text-zinc-400 group-hover:text-zinc-100 mb-1">${cnt}</span>
+                          <div class="w-full rounded-t bg-sky-400/75 group-hover:bg-sky-300 transition" style="height:${hPct}%"></div>
+                          <span class="text-[9px] font-mono text-zinc-500 mt-1 rotate-45 origin-left whitespace-nowrap">${esc(ym.slice(2))}</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>`
+              }
+            </div>
+
+            <!-- 3. Topp-artiklar & snittålder -->
+            <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] space-y-2">
+              <div class="text-xs font-bold text-zinc-200">Mest skrotade artiklar &amp; snittålder</div>
+              ${stats.topArticles.length === 0
+                ? '<div class="text-xs text-zinc-500 py-3">Inga skrotade artiklar.</div>'
+                : `<div class="divide-y divide-[#27272c]/70 text-xs">
+                    ${stats.topArticles.map(a => {
+                      const avg = a.lifeDaysN > 0 ? (a.lifeDaysSum / a.lifeDaysN / 365.25).toFixed(1) + ' år' : '–';
+                      return `
+                        <div class="py-1.5 flex items-center justify-between gap-2">
+                          <span class="truncate text-zinc-300"><strong class="font-mono text-zinc-100">${esc(a.artikel)}</strong> ${esc(a.benamning)}</span>
+                          <span class="font-mono text-zinc-400 shrink-0">${a.count} st · ${avg}</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>`
+              }
+            </div>
+
+            <!-- 4. ISOkod & Artikel ansvar -->
+            <div class="p-3.5 rounded-xl bg-[#111114] border border-[#27272c] grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per ISOkod</div>
+                <div class="space-y-1 text-xs">
+                  ${stats.topIso.map(([k, cnt]) => `<div class="flex justify-between gap-2"><span class="truncate text-zinc-300">${esc(k)}</span><span class="font-mono text-zinc-100">${cnt}</span></div>`).join('') || '<div class="text-zinc-500">–</div>'}
+                </div>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-zinc-200 mb-1.5">Skrot per Artikel ansvar</div>
+                <div class="space-y-1 text-xs">
+                  ${stats.topAnsvar.map(([k, cnt]) => `<div class="flex justify-between gap-2"><span class="truncate text-zinc-300">${esc(k)}</span><span class="font-mono text-zinc-100">${cnt}</span></div>`).join('') || '<div class="text-zinc-500">–</div>'}
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function render() {
+    const root = document.getElementById('crystal-individinfo-root');
+    if (!root) return;
+
+    const activeEl = document.activeElement;
+    const activeId = activeEl ? activeEl.id : null;
+    const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+
+    if (!state.records.length) {
+      root.innerHTML = `
+        <div class="p-6 rounded-2xl bg-[#151519] border border-[#27272c] space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold text-zinc-100">Individinfo från Crystal</h2>
+              <p class="text-xs text-zinc-400">Ofiltrerad inventerings- och skrotningsanalys med anskaffnings- &amp; restvärden.</p>
+            </div>
+            <label class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs cursor-pointer">
+              <i class="fa-solid fa-file-excel mr-1.5"></i>${state.loading ? 'Läser in...' : 'Importera Crystal-fil'}
+              <input id="ci-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            </label>
+          </div>
+          <div id="ci-dropzone" class="p-10 rounded-2xl border-2 border-dashed border-[#36363b] bg-[#111114] text-center space-y-3 cursor-pointer hover:border-zinc-400 transition">
+            <div class="text-2xl text-zinc-400"><i class="fa-solid fa-file-import"></i></div>
+            <div class="text-sm font-semibold text-zinc-200">Dra och släpp din Crystal-fil här, eller klicka för att välja</div>
+            <div class="text-xs text-zinc-400">Behåller alla rader (inkl. Byte av artikelnummer) och lagrar datan lokalt i IndexedDB + Supabase.</div>
+          </div>
+        </div>
+      `;
+      bindEvents();
+      return;
+    }
+
+    const enriched = getEnrichedRecords();
+    const stats = computeStats(enriched);
+    const filtered = getFilteredRecords(enriched);
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    const startIdx = (state.page - 1) * state.pageSize;
+    const slice = filtered.slice(startIdx, startIdx + state.pageSize);
+
+    const uniqueValues = (getter) => {
+      const set = new Set();
+      enriched.forEach(r => set.add(getter(r) || '–'));
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'sv'));
+    };
+
+    const skrotKoder = uniqueValues(r => r.skrotningskod);
+    const skrotMonths = Array.from(new Set(enriched.map(r => r.skrotMonth).filter(Boolean))).sort().reverse();
+    const skrotYears = Array.from(new Set(enriched.map(r => r.skrotYear).filter(Boolean))).sort().reverse();
+    const indStatuses = uniqueValues(r => r.individstatus);
+    const artStatuses = uniqueValues(r => r.artikelstatus);
+    const isoKoder = uniqueValues(r => r.isokod);
+    const ansvarList = uniqueValues(r => r.artikelAnsvar);
+
+    const sortArrow = (col) => state.sortBy === col ? (state.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+
+    root.innerHTML = `
+      <div class="space-y-4">
+        <!-- Header -->
+        <div class="p-4 rounded-2xl bg-[#151519] border border-[#27272c] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-zinc-100">Individinfo från Crystal</h2>
+            <div class="text-xs text-zinc-400">
+              Fil: <strong class="text-zinc-200">${esc(state.fileName || 'Synkad')}</strong> · ${stats.total.toLocaleString('sv-SE')} rader
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 relative">
+            <label class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs cursor-pointer">
+              <i class="fa-solid fa-upload mr-1.5"></i>${state.loading ? 'Läser in...' : 'Importera Crystal-fil'}
+              <input id="ci-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+            </label>
+            <div class="relative">
+              <button id="ci-btn-export-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs">
+                <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera <i class="fa-solid fa-chevron-down ml-1 text-[10px]"></i>
+              </button>
+              ${state.exportMenuOpen ? `
+                <div class="absolute right-0 mt-1.5 w-60 rounded-xl bg-[#151519] border border-[#36363b] shadow-2xl z-30 py-1 text-xs">
+                  <button id="ci-export-filtered" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200">
+                    Exportera filtrerat urval (${filtered.length.toLocaleString('sv-SE')} st)
+                  </button>
+                  <button id="ci-export-all" type="button" class="w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-200">
+                    Exportera alla (${enriched.length.toLocaleString('sv-SE')} st)
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+            <button id="ci-btn-clear" type="button" class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-rose-500/15 hover:border-rose-500/40 text-zinc-300 hover:text-rose-200 text-xs font-semibold">
+              <i class="fa-solid fa-trash-can mr-1.5"></i>Rensa
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 KPI-kort (2x3 rutnät) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'ALL' ? 'bg-[#1f1f24] border-zinc-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="ALL">
+            <div class="text-xs font-semibold text-zinc-400">Totalt individer</div>
+            <div class="text-2xl font-bold font-mono text-zinc-100 mt-1">${stats.total.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">100 % av inlästa rader</div>
+          </button>
+
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'SCRAPPED' ? 'bg-[#1f1f24] border-amber-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="SCRAPPED">
+            <div class="text-xs font-semibold text-amber-300">Skrotade</div>
+            <div class="text-2xl font-bold font-mono text-amber-300 mt-1">${stats.scrappedCount.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">${stats.scrappedPct} % av totalt</div>
+          </button>
+
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'ACTIVE' ? 'bg-[#1f1f24] border-emerald-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="ACTIVE">
+            <div class="text-xs font-semibold text-emerald-300">Ej skrotade</div>
+            <div class="text-2xl font-bold font-mono text-emerald-300 mt-1">${stats.activeCount.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">${stats.activePct} % aktiva enheter</div>
+          </button>
+
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'SCRAPPED_THIS_YEAR' ? 'bg-[#1f1f24] border-sky-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="SCRAPPED_THIS_YEAR">
+            <div class="text-xs font-semibold text-sky-300">Skrotade i år (${new Date().getFullYear()})</div>
+            <div class="text-2xl font-bold font-mono text-sky-300 mt-1">${stats.scrappedThisYear.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">Enligt Skrotningsdatum</div>
+          </button>
+
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'RESIDUAL_SCRAPPED' ? 'bg-[#1f1f24] border-rose-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="RESIDUAL_SCRAPPED">
+            <div class="text-xs font-semibold text-rose-300">Restvärde (skrotade)</div>
+            <div class="text-2xl font-bold font-mono text-rose-300 mt-1">${fmtKr(stats.scrappedRestvarde)}</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">Historiskt värde: ${fmtKr(stats.scrappedAnskaffning)}</div>
+          </button>
+
+          <button type="button" class="ci-kpi-btn p-4 rounded-xl border text-left transition ${state.kpiFilter === 'DEVIATIONS' ? 'bg-[#1f1f24] border-rose-400' : 'bg-[#151519] border-[#27272c] hover:bg-[#1f1f24]'}" data-kpi="DEVIATIONS">
+            <div class="text-xs font-semibold text-rose-300">⚠️ Avvikelser</div>
+            <div class="text-2xl font-bold font-mono ${stats.deviations > 0 ? 'text-rose-300' : 'text-zinc-500'} mt-1">${stats.deviations.toLocaleString('sv-SE')} st</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">Saknat datum/kod eller aktiv status</div>
+          </button>
+        </div>
+
+        <!-- Hopfällbart statistikblock -->
+        ${renderStatsBlock(stats)}
+
+        <!-- Filter & Sök -->
+        <div class="p-3.5 rounded-2xl bg-[#151519] border border-[#27272c] space-y-3">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2">
+            <select id="ci-f-kod" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla skrotningskoder</option>
+              ${skrotKoder.map(v => `<option value="${esc(v)}" ${state.filters.skrotningskod === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            </select>
+            <select id="ci-f-period" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla skrotningsår/mån</option>
+              ${skrotYears.map(y => `<option value="${esc(y)}" ${state.filters.skrotPeriod === y ? 'selected' : ''}>År ${esc(y)}</option>`).join('')}
+              ${skrotMonths.map(m => `<option value="${esc(m)}" ${state.filters.skrotPeriod === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+            </select>
+            <select id="ci-f-indstatus" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla individstatus</option>
+              ${indStatuses.map(v => `<option value="${esc(v)}" ${state.filters.individstatus === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            </select>
+            <select id="ci-f-artstatus" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla artikelstatus</option>
+              ${artStatuses.map(v => `<option value="${esc(v)}" ${state.filters.artikelstatus === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            </select>
+            <select id="ci-f-iso" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla ISOkoder</option>
+              ${isoKoder.map(v => `<option value="${esc(v)}" ${state.filters.isokod === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            </select>
+            <select id="ci-f-ansvar" class="px-2.5 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+              <option value="ALL">Alla artikelansvar</option>
+              ${ansvarList.map(v => `<option value="${esc(v)}" ${state.filters.artikelAnsvar === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+            </select>
+            <input id="ci-f-search" type="text" value="${esc(state.filters.search)}" placeholder="Live-sök i alla fält..."
+              class="px-3 py-1.5 rounded-xl bg-[#070708] border border-[#27272c] text-xs text-zinc-100 focus:outline-none focus:border-zinc-400" />
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <label class="inline-flex items-center gap-2 text-zinc-300 cursor-pointer">
+              <input id="ci-f-hide-byte" type="checkbox" ${state.filters.hideByteAvArtnr ? 'checked' : ''} class="rounded" />
+              <span>Dölj Byte av artikelnummer</span>
+            </label>
+            <div class="flex items-center gap-3 text-zinc-400">
+              <span>Träffar: <strong class="font-mono text-zinc-100">${filtered.length.toLocaleString('sv-SE')}</strong> st</span>
+              <button id="ci-f-reset" type="button" class="text-sky-300 hover:underline">Återställ filter</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabell -->
+        <div class="rounded-2xl bg-[#151519] border border-[#27272c] overflow-hidden">
+          <div class="overflow-x-auto max-h-[60vh] custom-scrollbar">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-[#111114] border-b border-[#27272c] text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+                <tr>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="individ">Individ${sortArrow('individ')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="artikel">Artikel${sortArrow('artikel')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="benamning">Benämning${sortArrow('benamning')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="serienr">Serienr${sortArrow('serienr')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="isokod">ISOkod${sortArrow('isokod')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="anskaffningsdatum">Anskaffning${sortArrow('anskaffningsdatum')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="skrotningsdatum">Skrotning${sortArrow('skrotningsdatum')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="skrotningskod">Skrotningskod${sortArrow('skrotningskod')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="individstatus">Individstatus${sortArrow('individstatus')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="restvarde">Restvärde${sortArrow('restvarde')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="anskaffningsvarde">Anskaffningsvärde${sortArrow('anskaffningsvarde')}</th>
+                  <th class="px-3 py-2.5 cursor-pointer hover:text-zinc-100 ci-sort" data-col="artikelAnsvar">Ansvar${sortArrow('artikelAnsvar')}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[#27272c]/70">
+                ${slice.length === 0
+                  ? '<tr><td colspan="12" class="p-8 text-center text-zinc-500">Inga rader matchar det valda filtret.</td></tr>'
+                  : slice.map(r => `
+                    <tr class="hover:bg-[#1f1f24]/60 ${r.isDeviation ? 'bg-rose-500/5' : ''}">
+                      <td class="px-3 py-2 font-mono font-bold text-zinc-100 whitespace-nowrap">${esc(r.individ || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-200 whitespace-nowrap">${esc(r.artikel || '–')}</td>
+                      <td class="px-3 py-2 text-zinc-300 max-w-[200px] truncate" title="${esc(r.benamning)}">${esc(r.benamning || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap">${esc(r.serienr || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${esc(r.isokod || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${esc(r.anskaffningsdatum || '–')}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-300 whitespace-nowrap">${esc(r.skrotningsdatum || '–')}</td>
+                      <td class="px-3 py-2 whitespace-nowrap">
+                        <span class="${r.skrotningskod === EJ_SKROTAD ? 'text-emerald-300' : 'text-amber-300 font-semibold'}">${esc(r.skrotningskod)}</span>
+                        ${r.isDeviation ? `<div class="text-[10px] text-rose-300">⚠ ${esc(r.deviationReason)}</div>` : ''}
+                      </td>
+                      <td class="px-3 py-2 text-zinc-300 whitespace-nowrap">${esc(r.individstatus || '–')}</td>
+                      <td class="px-3 py-2 font-mono whitespace-nowrap ${r.restvarde > 0 && r.isScrapped ? 'text-rose-300 font-bold' : 'text-zinc-200'}">${fmtKr(r.restvarde)}</td>
+                      <td class="px-3 py-2 font-mono text-zinc-400 whitespace-nowrap">${fmtKr(r.anskaffningsvarde)}</td>
+                      <td class="px-3 py-2 text-zinc-400 whitespace-nowrap">${esc(r.artikelAnsvar || '–')}</td>
+                    </tr>
+                  `).join('')
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Paginering -->
+          <div class="px-4 py-3 bg-[#111114] border-t border-[#27272c] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+            <div>
+              Visar <strong class="font-mono text-zinc-100">${filtered.length ? startIdx + 1 : 0}–${Math.min(startIdx + state.pageSize, filtered.length)}</strong> av <strong class="font-mono text-zinc-100">${filtered.length.toLocaleString('sv-SE')}</strong>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="ci-page-size" class="px-2 py-1 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
+                ${[50, 100, 200].map(n => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n} rader/sida</option>`).join('')}
+              </select>
+              <button id="ci-page-prev" type="button" ${state.page <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-[#151519] border border-[#27272c] disabled:opacity-40">←</button>
+              <span class="font-mono text-zinc-200">${state.page} / ${totalPages}</span>
+              <button id="ci-page-next" type="button" ${state.page >= totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-[#151519] border border-[#27272c] disabled:opacity-40">→</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindEvents();
+
+    if (window.portalLiveFilter && typeof window.portalLiveFilter.enhanceInput === 'function') {
+      const sEl = document.getElementById('ci-f-search');
+      if (sEl) window.portalLiveFilter.enhanceInput(sEl);
+    }
+
+    if (activeId === 'ci-f-search') {
+      const el = document.getElementById('ci-f-search');
+      if (el) {
+        el.focus();
+        if (selStart !== null) el.setSelectionRange(selStart, selStart);
+      }
+    }
+  }
+
+  function bindEvents() {
+    const root = document.getElementById('crystal-individinfo-root');
+    if (!root) return;
+
+    const fileInput = document.getElementById('ci-file-input');
+    if (fileInput) {
+      fileInput.onchange = e => {
+        if (e.target.files?.[0]) {
+          handleFileImport(e.target.files[0]);
+          e.target.value = '';
+        }
+      };
+    }
+
+    const dz = document.getElementById('ci-dropzone');
+    if (dz && fileInput) {
+      dz.onclick = () => fileInput.click();
+      dz.ondragover = e => { e.preventDefault(); dz.classList.add('border-zinc-400'); };
+      dz.ondragleave = () => dz.classList.remove('border-zinc-400');
+      dz.ondrop = e => {
+        e.preventDefault();
+        dz.classList.remove('border-zinc-400');
+        if (e.dataTransfer?.files?.[0]) handleFileImport(e.dataTransfer.files[0]);
+      };
+    }
+
+    const clearBtn = document.getElementById('ci-btn-clear');
+    if (clearBtn) clearBtn.onclick = clearDataset;
+
+    const expToggle = document.getElementById('ci-btn-export-toggle');
+    if (expToggle) {
+      expToggle.onclick = e => {
+        e.stopPropagation();
+        state.exportMenuOpen = !state.exportMenuOpen;
+        render();
+      };
+    }
+
+    const expFiltered = document.getElementById('ci-export-filtered');
+    if (expFiltered) {
+      expFiltered.onclick = () => {
+        state.exportMenuOpen = false;
+        const filtered = getFilteredRecords(getEnrichedRecords());
+        exportRecords(filtered, 'Filtrerat');
+        render();
+      };
+    }
+
+    const expAll = document.getElementById('ci-export-all');
+    if (expAll) {
+      expAll.onclick = () => {
+        state.exportMenuOpen = false;
+        exportRecords(getEnrichedRecords(), 'Alla');
+        render();
+      };
+    }
+
+    root.querySelectorAll('.ci-kpi-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.kpiFilter = btn.getAttribute('data-kpi') || 'ALL';
+        state.page = 1;
+        render();
+      };
+    });
+
+    const toggleStats = document.getElementById('ci-toggle-stats');
+    if (toggleStats) {
+      toggleStats.onclick = () => {
+        state.statsOpen = !state.statsOpen;
+        savePrefs();
+        render();
+      };
+    }
+
+    root.querySelectorAll('.ci-stats-metric').forEach(btn => {
+      btn.onclick = () => {
+        state.statsMetric = btn.getAttribute('data-metric') || 'count';
+        savePrefs();
+        render();
+      };
+    });
+
+    root.querySelectorAll('.ci-kod-bar').forEach(btn => {
+      btn.onclick = () => {
+        const kod = btn.getAttribute('data-kod');
+        state.filters.skrotningskod = state.filters.skrotningskod === kod ? 'ALL' : kod;
+        state.page = 1;
+        render();
+      };
+    });
+
+    root.querySelectorAll('.ci-month-bar').forEach(btn => {
+      btn.onclick = () => {
+        const ym = btn.getAttribute('data-ym');
+        state.filters.skrotPeriod = state.filters.skrotPeriod === ym ? 'ALL' : ym;
+        state.page = 1;
+        render();
+      };
+    });
+
+    const bindSelect = (id, key) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.onchange = e => {
+          state.filters[key] = e.target.value;
+          state.page = 1;
+          render();
+        };
+      }
+    };
+    bindSelect('ci-f-kod', 'skrotningskod');
+    bindSelect('ci-f-period', 'skrotPeriod');
+    bindSelect('ci-f-indstatus', 'individstatus');
+    bindSelect('ci-f-artstatus', 'artikelstatus');
+    bindSelect('ci-f-iso', 'isokod');
+    bindSelect('ci-f-ansvar', 'artikelAnsvar');
+
+    const hideByteCb = document.getElementById('ci-f-hide-byte');
+    if (hideByteCb) {
+      hideByteCb.onchange = e => {
+        state.filters.hideByteAvArtnr = Boolean(e.target.checked);
+        state.page = 1;
+        render();
+      };
+    }
+
+    const searchInput = document.getElementById('ci-f-search');
+    if (searchInput) {
+      searchInput.oninput = e => {
+        state.filters.search = e.target.value;
+        state.page = 1;
+        render();
+      };
+    }
+
+    const resetBtn = document.getElementById('ci-f-reset');
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        state.kpiFilter = 'ALL';
+        state.filters = {
+          skrotningskod: 'ALL',
+          hideByteAvArtnr: false,
+          skrotPeriod: 'ALL',
+          individstatus: 'ALL',
+          artikelstatus: 'ALL',
+          isokod: 'ALL',
+          artikelAnsvar: 'ALL',
+          search: ''
+        };
+        state.page = 1;
+        render();
+      };
+    }
+
+    root.querySelectorAll('.ci-sort').forEach(th => {
+      th.onclick = () => {
+        const col = th.getAttribute('data-col');
+        if (state.sortBy === col) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+        else { state.sortBy = col; state.sortDir = 'desc'; }
+        state.page = 1;
+        render();
+      };
+    });
+
+    const pageSizeSel = document.getElementById('ci-page-size');
+    if (pageSizeSel) {
+      pageSizeSel.onchange = e => {
+        state.pageSize = parseInt(e.target.value, 10) || 50;
+        state.page = 1;
+        savePrefs();
+        render();
+      };
+    }
+    const prevBtn = document.getElementById('ci-page-prev');
+    if (prevBtn) prevBtn.onclick = () => { state.page = Math.max(1, state.page - 1); render(); };
+    const nextBtn = document.getElementById('ci-page-next');
+    if (nextBtn) nextBtn.onclick = () => { state.page += 1; render(); };
+  }
+
+  window.portalCrystalIndividinfo = {
+    initStorage,
+    render,
+    parseCrystalWorkbookRows,
+    enrichCrystalRecord,
+    computeStats,
+    normalizeHeaderText
+  };
+})();

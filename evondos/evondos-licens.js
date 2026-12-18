@@ -574,6 +574,9 @@
     searchQuery: '',
     currentPage: 1,
     pageSize: window.portalPagination ? window.portalPagination.getPageSize('evondosLicens', 25) : 25,
+    subMode: (function () {
+      try { return localStorage.getItem('portal_evondos_submode') === 'crystal' ? 'crystal' : 'licens'; } catch (e) { return 'licens'; }
+    })(),
     initialized: false
   };
 
@@ -774,16 +777,65 @@
     }
   }
 
+  // ==================== LÄGESVÄXLARE ====================
+  function syncPageTitle() {
+    const view = document.getElementById('view-evondosLicens');
+    if (!view || view.classList.contains('hidden')) return;
+    const titleEl = document.getElementById('portal-page-title');
+    const subEl = document.getElementById('portal-page-subtitle');
+    if (state.subMode === 'crystal') {
+      if (titleEl) titleEl.textContent = 'Individinfo från Crystal';
+      if (subEl) subEl.textContent = 'Ofiltrerad inventering & skrotningsanalys';
+    } else {
+      if (titleEl) titleEl.textContent = 'Evondos Licens';
+      if (subEl) subEl.textContent = 'Licensplanering';
+    }
+  }
+
+  function renderSubModeSwitcher() {
+    const isLicens = state.subMode !== 'crystal';
+    return `
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex items-center p-1 rounded-2xl bg-slate-900/90 border border-slate-700/80 shadow-sm">
+          <button type="button" onclick="window.portalEvondosLicens.setSubMode('licens')"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-2 ${isLicens ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30' : 'text-slate-400 hover:text-white'}">
+            <i class="fa-solid fa-calendar-check"></i>
+            <span>Evondos Licens</span>
+          </button>
+          <button type="button" onclick="window.portalEvondosLicens.setSubMode('crystal')"
+            class="px-4 py-2 rounded-xl text-xs font-extrabold transition inline-flex items-center gap-2 ${!isLicens ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30' : 'text-slate-400 hover:text-white'}">
+            <i class="fa-solid fa-database"></i>
+            <span>Individinfo från Crystal</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   // ==================== RENDERING ====================
   function render() {
     const root = document.getElementById('evondos-licens-root');
     if (!root) return;
+    syncPageTitle();
+
+    if (state.subMode === 'crystal') {
+      root.innerHTML = `${renderSubModeSwitcher()}<div id="crystal-individinfo-root"></div>`;
+      if (window.portalCrystalIndividinfo) {
+        window.portalCrystalIndividinfo.render();
+        if (typeof window.portalCrystalIndividinfo.initStorage === 'function') {
+          window.portalCrystalIndividinfo.initStorage().then(() => {
+            if (state.subMode === 'crystal') window.portalCrystalIndividinfo.render();
+          });
+        }
+      }
+      return;
+    }
 
     const hasData = state.records.length > 0;
     const all = getEnrichedAll();
 
     if (!hasData) {
-      root.innerHTML = `
+      root.innerHTML = `${renderSubModeSwitcher()}
         <div class="bg-white dark:bg-slate-800/95 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-4">
             <div class="flex items-center gap-3">
@@ -984,7 +1036,7 @@
       }
     ];
 
-    root.innerHTML = `
+    root.innerHTML = `${renderSubModeSwitcher()}
       <div class="bg-white dark:bg-slate-800/95 p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-4">
         <!-- Topprad: Titel + Import/Export -->
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-4">
@@ -1990,6 +2042,12 @@
         state.initialized = true;
         render();
       }
+    },
+
+    setSubMode(mode) {
+      state.subMode = mode === 'crystal' ? 'crystal' : 'licens';
+      try { localStorage.setItem('portal_evondos_submode', state.subMode); } catch (e) {}
+      render();
     },
 
     onTabActivated() {

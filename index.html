@@ -276,7 +276,7 @@
             <button type="button" onclick="switchTab('evondosLicens')" id="tab-evondosLicens" class="st-nav-item">
               <span class="flex items-center gap-2.5 min-w-0">
                 <i class="fa-solid fa-calendar-check st-nav-icon"></i>
-                <span class="truncate">Evondos Licens</span>
+                <span class="truncate">Crystal / Evondos Licens</span>
               </span>
             </button>
             <button type="button" onclick="switchTab('evondosGaranti')" id="tab-evondosGaranti" class="st-nav-item">
@@ -3490,6 +3490,7 @@
       }
       try {
         supabaseClient = window.supabase.createClient(url, key);
+        window.portalSupabaseClient = supabaseClient;
         setupRealtimeSubscription();
         return supabaseClient;
       } catch (e) {
@@ -9698,7 +9699,7 @@
       { id: 'redigera-katalog', label: 'Redigera katalog', icon: 'fa-pen-to-square', tone: 'indigo', run: () => { switchTab('inventory'); openSparePartsModal('edit'); } },
       { id: 'klistra-flera', label: 'Klistra in flera', icon: 'fa-paste', tone: 'default', run: () => { switchTab('inventory'); openBatchScanModal(); } },
       { id: 'garanti', label: 'Garantiutbyte', icon: 'fa-shield-halved', tone: 'amber', run: () => switchTab('garanti') },
-      { id: 'evondos-licens', label: 'Evondos Licens', icon: 'fa-calendar-check', tone: 'emerald', run: () => switchTab('evondosLicens') },
+      { id: 'evondos-licens', label: 'Crystal / Evondos Licens', icon: 'fa-calendar-check', tone: 'emerald', run: () => switchTab('evondosLicens') },
       { id: 'evondos-garanti', label: 'Evondos Garantiflöde', icon: 'fa-kit-medical', tone: 'emerald', run: () => switchTab('evondosGaranti') },
       { id: 'lagerkontroll', label: 'Lagerkontroll', icon: 'fa-clipboard-check', tone: 'emerald', run: () => switchTab('lagerkontroll') },
       { id: 'antal-rekond', label: 'Antal rekondade', icon: 'fa-chart-column', tone: 'default', run: () => switchTab('rekondCount') },
@@ -9844,7 +9845,8 @@
   <!-- ==================== GARANTIÄRENDEN & ERSÄTTNING ==================== -->
   <script src="garanti/garanti.js"></script>
 
-  <!-- ==================== EVONDOS LICENS (3-ÅRSBEVAKNING) ==================== -->
+  <!-- ==================== EVONDOS LICENS (3-ÅRSBEVAKNING) & INDIVIDINFO FRÅN CRYSTAL ==================== -->
+  <script src="evondos/crystal-individinfo.js"></script>
   <script src="evondos/evondos-licens.js"></script>
 
   <!-- ==================== EVONDOS GARANTIFLÖDE (SEPARAT FIREBASE) ==================== -->
