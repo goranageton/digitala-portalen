@@ -45,6 +45,8 @@
     crossCheckOnly: false,
     slicerOpen: false,
     slicerFilters: { benamning: null, artikel: null, serienummer: null, individ: null },
+    copiedSerials: [],
+    copiedIndivids: [],
     scanFeedback: null, // { type: 'ok'|'warn'|'err', text: '' }
     lastScanCrossCheck: null, // { code, matches }
     batchModalOpen: false,
@@ -583,21 +585,45 @@
       ? window.portalAktivitetKorskoll?.matchCodes?.(q)
       : null;
 
-    // Slicer-listor
-    const slicerItems = getSlicerFilteredItems();
-    const hasSlicerFilter = Boolean(sf.benamning || sf.artikel || sf.serienummer || sf.individ);
-    const buildCounts = (field) => {
-      const m = new Map();
-      slicerItems.forEach(item => {
-        const v = getSlicerField(item, field);
-        m.set(v, (m.get(v) || 0) + 1);
+    // Slicer-listor (identisk gruppering & filtrering som Rekond / Lager 81)
+    const sfHasFilter = Boolean(sf.artikel || sf.serienummer || sf.individ);
+    const slicerMatchingItems = state.systemItems.filter(item => {
+      if (sf.artikel && (getSlicerField(item, 'artikel') || 'Okänd') !== sf.artikel) return false;
+      if (sf.serienummer && getSlicerField(item, 'serienummer') !== sf.serienummer) return false;
+      if (sf.individ && getSlicerField(item, 'individ') !== sf.individ) return false;
+      return true;
+    });
+
+    const slicerArticleGroups = {};
+    if (state.slicerOpen) {
+      state.systemItems.forEach(item => {
+        const art = getSlicerField(item, 'artikel') || 'Okänd';
+        const ben = getSlicerField(item, 'benamning');
+        if (!slicerArticleGroups[art]) {
+          slicerArticleGroups[art] = {
+            artnr: art,
+            count: 0,
+            namesCount: {},
+            firstName: (ben && ben !== '-') ? ben : art
+          };
+        }
+        slicerArticleGroups[art].count += 1;
+        if (ben && ben !== '-') {
+          slicerArticleGroups[art].namesCount[ben] = (slicerArticleGroups[art].namesCount[ben] || 0) + 1;
+        }
       });
-      return Array.from(m.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'sv'));
-    };
-    const slicerBen = state.slicerOpen ? buildCounts('benamning') : [];
-    const slicerArt = state.slicerOpen ? buildCounts('artikel') : [];
-    const slicerSer = state.slicerOpen ? buildCounts('serienummer') : [];
-    const slicerInd = state.slicerOpen ? buildCounts('individ') : [];
+    }
+    const slicerArticleList = Object.values(slicerArticleGroups).map(g => {
+      let bestName = g.firstName;
+      let maxOcc = 0;
+      for (const [name, occ] of Object.entries(g.namesCount)) {
+        if (occ > maxOcc) { maxOcc = occ; bestName = name; }
+      }
+      return { artnr: g.artnr, benamning: bestName, totalCount: g.count };
+    });
+    const slicerUniqueArtCount = slicerArticleList.length;
+    const slicerSortedByArt = [...slicerArticleList].sort((a, b) => b.totalCount - a.totalCount || a.artnr.localeCompare(b.artnr, 'sv', { numeric: true }));
+    const slicerSortedByBen = [...slicerArticleList].sort((a, b) => b.totalCount - a.totalCount || a.benamning.localeCompare(b.benamning, 'sv'));
 
     root.innerHTML = `
       <div class="space-y-3.5">
@@ -694,59 +720,179 @@
           </div>
         ` : ''}
 
-        <!-- Översiktspanel: Lager 97 (Slicer) -->
+        <!-- Översiktspanel: Lager 97 (Slicer – identisk med Lager 81 i Rekond) -->
         ${state.slicerOpen ? `
           <div class="bg-[#151519] p-5 rounded-3xl border border-sky-500/30 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#27272c] pb-3">
               <div class="flex items-center gap-3">
-                <div class="px-4 py-2 rounded-2xl bg-emerald-600 text-white flex items-center gap-3">
+                <div class="px-4 py-2 rounded-2xl bg-emerald-600 text-white flex items-center gap-3 shadow-md shadow-emerald-600/20">
                   <span class="text-xs font-extrabold uppercase tracking-wider">Total antal:</span>
-                  <span class="text-2xl font-black leading-none">${slicerItems.length}</span>
+                  <span class="text-2xl font-black leading-none">${slicerMatchingItems.length}</span>
                 </div>
-                <h3 class="text-sm font-extrabold text-zinc-100 flex items-center gap-2">
-                  <span>Lager 97</span>
-                  ${hasSlicerFilter ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-400 border border-sky-500/30">Filtrerad</span>' : ''}
-                </h3>
+                <div>
+                  <h3 class="text-sm font-extrabold text-zinc-100 flex items-center gap-2">
+                    <span>Lager 97</span>
+                    ${sfHasFilter ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-400 border border-sky-500/30">Filtrerad</span>' : ''}
+                  </h3>
+                </div>
               </div>
               <div class="flex items-center gap-2">
-                ${hasSlicerFilter ? `
+                ${sfHasFilter ? `
                   <button type="button" id="l97-slicer-clear" class="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-400 hover:bg-amber-500 hover:text-zinc-950 text-xs font-extrabold transition flex items-center gap-1.5 cursor-pointer">
                     <i class="fa-solid fa-filter-circle-xmark"></i>
                     <span>Rensa urval</span>
                   </button>
                 ` : ''}
-                <button type="button" id="l97-slicer-close" class="w-8 h-8 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-rose-500 hover:text-white text-zinc-300 flex items-center justify-center transition cursor-pointer">
+                <button type="button" id="l97-slicer-close" class="w-8 h-8 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-rose-500 hover:text-white text-zinc-300 flex items-center justify-center transition cursor-pointer" title="Stäng Lager 97-översikt">
                   <i class="fa-solid fa-xmark"></i>
                 </button>
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3.5">
-              ${[
-                { key: 'benamning', title: 'Benämning', cols: 'lg:col-span-5', rows: slicerBen, unit: 'unika' },
-                { key: 'artikel', title: 'Artikel', cols: 'lg:col-span-2', rows: slicerArt, unit: '' },
-                { key: 'serienummer', title: 'Serienummer', cols: 'lg:col-span-3', rows: slicerSer, unit: 'st' },
-                { key: 'individ', title: 'Individ', cols: 'lg:col-span-2', rows: slicerInd, unit: 'st' }
-              ].map(col => `
-                <div class="${col.cols} bg-[#111114] rounded-2xl border border-[#27272c] p-3 flex flex-col">
-                  <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#27272c]">
-                    <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">${col.title}</span>
-                    <span class="text-[11px] font-bold text-sky-400">${col.rows.length}${col.unit ? ' ' + col.unit : ''}</span>
-                  </div>
-                  <div class="space-y-1 max-h-52 overflow-y-auto custom-scrollbar pr-1">
-                    ${col.rows.map(([val, cnt]) => {
-                      const active = sf[col.key] === val;
-                      return `
-                        <button type="button" class="l97-slicer-item w-full text-left px-2 py-1 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition ${active ? 'bg-sky-500/20 text-sky-200 border border-sky-400/50 font-bold' : 'text-zinc-300 hover:bg-[#1f1f24]'}" data-field="${col.key}" data-val="${esc(val)}">
-                          <span class="truncate">${esc(val)}</span>
-                          <span class="font-mono text-[11px] text-zinc-400 shrink-0">${cnt}</span>
-                        </button>
-                      `;
-                    }).join('') || '<div class="text-xs text-zinc-500 py-2">–</div>'}
-                  </div>
+            ${ccSummary.totalUnitHits > 0 ? `
+              <div class="p-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="font-bold text-amber-200">
+                  ⚠️ ${ccSummary.totalUnitHits} ${ccSummary.totalUnitHits === 1 ? 'enhet' : 'enheter'} på Lager 97 har pågående aktivitet / Evondos: Inväntar från kund
                 </div>
-              `).join('')}
+                <button type="button" id="l97-slicer-cc-toggle" class="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition ${state.crossCheckOnly ? 'bg-amber-500 text-zinc-950' : 'bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40'}">
+                  ${state.crossCheckOnly ? '✓ Visar bara träffar (klicka för alla)' : 'Visa bara dessa'}
+                </button>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3.5">
+              <!-- 1. BENÄMNING (5 kolumner bred) -->
+              <div class="lg:col-span-5 bg-[#111114] rounded-2xl border border-[#27272c] p-3 flex flex-col">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#27272c]">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Benämning</span>
+                  <span class="text-[11px] font-bold text-sky-400">${slicerUniqueArtCount} ${slicerUniqueArtCount === 1 ? 'artikel' : 'artiklar'}</span>
+                </div>
+                <div class="space-y-1 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                  ${slicerSortedByBen.length ? slicerSortedByBen.map(item => {
+                    const active = sf.artikel === item.artnr;
+                    const dimmed = sf.artikel && !active;
+                    const isStar = String(item.artnr).trim() === '90341';
+                    return `
+                      <button type="button" class="l97-slicer-item w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition border ${
+                        active
+                          ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
+                          : dimmed
+                          ? 'bg-[#151519]/60 text-zinc-500 border-transparent opacity-60 hover:opacity-100'
+                          : 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-100 border-sky-500/20'
+                      }" data-field="artikel" data-val="${esc(item.artnr)}" title="${esc(item.benamning)}">
+                        <span class="truncate">${isStar ? '⭐ ' : ''}${esc(item.benamning)}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${active ? 'bg-white/20 text-white' : 'bg-sky-500/20 text-sky-300'}">${item.totalCount}</span>
+                      </button>
+                    `;
+                  }).join('') : '<div class="text-xs text-zinc-500 py-4 text-center">Ingen data</div>'}
+                </div>
+              </div>
+
+              <!-- 2. ARTIKEL (2 kolumner bred) -->
+              <div class="lg:col-span-2 bg-[#111114] rounded-2xl border border-[#27272c] p-3 flex flex-col">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#27272c]">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Artikel</span>
+                  <span class="text-[11px] font-bold text-sky-400">${slicerUniqueArtCount} ${slicerUniqueArtCount === 1 ? 'artikel' : 'artiklar'}</span>
+                </div>
+                <div class="space-y-1 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                  ${slicerSortedByArt.length ? slicerSortedByArt.map(item => {
+                    const active = sf.artikel === item.artnr;
+                    const dimmed = sf.artikel && !active;
+                    const isStar = String(item.artnr).trim() === '90341';
+                    return `
+                      <button type="button" class="l97-slicer-item w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold flex items-center justify-between gap-2 cursor-pointer transition border ${
+                        active
+                          ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
+                          : dimmed
+                          ? 'bg-[#151519]/60 text-zinc-500 border-transparent opacity-60 hover:opacity-100'
+                          : 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-100 border-sky-500/20'
+                      }" data-field="artikel" data-val="${esc(item.artnr)}">
+                        <span class="truncate">${isStar ? '⭐ ' : ''}${esc(item.artnr)}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-sans font-extrabold shrink-0 ${active ? 'bg-white/20 text-white' : 'bg-sky-500/20 text-sky-300'}">${item.totalCount}</span>
+                      </button>
+                    `;
+                  }).join('') : '<div class="text-xs text-zinc-500 py-4 text-center">Ingen data</div>'}
+                </div>
+              </div>
+
+              <!-- 3. SERIENUMMER (3 kolumner bred) -->
+              <div class="lg:col-span-3 bg-[#111114] rounded-2xl border border-[#27272c] p-3 flex flex-col">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#27272c]">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Serienummer</span>
+                  <span class="text-[11px] font-bold text-sky-400">${slicerMatchingItems.length} st</span>
+                </div>
+                <div class="space-y-1 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                  ${slicerMatchingItems.length ? slicerMatchingItems.map(item => {
+                    const ser = getSlicerField(item, 'serienummer');
+                    const active = sf.serienummer === ser;
+                    const isCopied = state.copiedSerials.includes(ser);
+                    return `
+                      <div class="w-full px-2.5 py-1 rounded-xl text-xs font-mono font-semibold flex items-center justify-between gap-1.5 transition border ${
+                        active
+                          ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
+                          : isCopied
+                          ? 'bg-blue-500/20 text-blue-400 border-blue-500/40'
+                          : 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-100 border-sky-500/20'
+                      }">
+                        <button type="button" class="l97-slicer-item flex-1 min-w-0 text-left flex items-center justify-between gap-2 py-0.5 cursor-pointer" data-field="serienummer" data-val="${esc(ser)}">
+                          <span class="truncate ${isCopied && !active ? 'underline decoration-blue-500/50' : ''}">${esc(ser)}</span>
+                        </button>
+                        ${ser !== '-' ? `
+                          <button type="button" class="l97-slicer-copy w-5 h-5 rounded-md ${isCopied ? 'bg-blue-500 text-white' : 'bg-white/10 text-zinc-400'} hover:bg-blue-600 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-kind="ser" data-copy="${esc(ser)}" title="Kopiera serienummer">
+                            <i class="fa-regular fa-copy text-[10px]"></i>
+                          </button>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('') : '<div class="text-xs text-zinc-500 py-4 text-center">Ingen data</div>'}
+                </div>
+              </div>
+
+              <!-- 4. INDIVID (2 kolumner bred) -->
+              <div class="lg:col-span-2 bg-[#111114] rounded-2xl border border-[#27272c] p-3 flex flex-col">
+                <div class="flex items-center justify-between pb-2 mb-2 border-b border-[#27272c]">
+                  <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-400">Individ</span>
+                  <span class="text-[11px] font-bold text-sky-400">${slicerMatchingItems.length} st</span>
+                </div>
+                <div class="space-y-1 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                  ${slicerMatchingItems.length ? slicerMatchingItems.map(item => {
+                    const ind = getSlicerField(item, 'individ');
+                    const active = sf.individ === ind;
+                    const isCopied = state.copiedIndivids.includes(ind);
+                    return `
+                      <div class="w-full px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center justify-between gap-1.5 transition border ${
+                        active
+                          ? 'bg-sky-600 text-white border-sky-400 shadow-sm'
+                          : isCopied
+                          ? 'bg-blue-500/20 text-blue-400 border-blue-500/40'
+                          : 'bg-sky-500/10 hover:bg-sky-500/20 text-sky-100 border-sky-500/20'
+                      }">
+                        <button type="button" class="l97-slicer-item flex-1 text-left truncate py-0.5 cursor-pointer ${isCopied && !active ? 'underline decoration-blue-500/50' : ''}" data-field="individ" data-val="${esc(ind)}">
+                          ${esc(ind)}
+                        </button>
+                        ${ind !== '-' ? `
+                          <button type="button" class="l97-slicer-copy w-5 h-5 rounded-md ${isCopied ? 'bg-blue-500 text-white' : 'bg-white/10 text-zinc-400'} hover:bg-blue-600 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition" data-kind="ind" data-copy="${esc(ind)}" title="Kopiera individnummer">
+                            <i class="fa-regular fa-copy text-[10px]"></i>
+                          </button>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('') : '<div class="text-xs text-zinc-500 py-4 text-center">Ingen data</div>'}
+                </div>
+              </div>
             </div>
+
+            ${sfHasFilter ? `
+              <div class="pt-2 border-t border-[#27272c] flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300">
+                <div>
+                  Visar urval (${[
+                    sf.artikel ? `Artikel: <strong class="text-sky-400">${esc(sf.artikel)}</strong>` : '',
+                    sf.serienummer ? `Serienr: <strong class="text-sky-400">${esc(sf.serienummer)}</strong>` : '',
+                    sf.individ ? `Individ: <strong class="text-sky-400">${esc(sf.individ)}</strong>` : ''
+                  ].filter(Boolean).join(' • ')}) — <strong>${slicerMatchingItems.length} st</strong> individer/serienummer överensstämmer.
+                </div>
+              </div>
+            ` : ''}
           </div>
         ` : ''}
 
@@ -961,6 +1107,44 @@
         const v = btn.getAttribute('data-val');
         state.slicerFilters[f] = state.slicerFilters[f] === v ? null : v;
         render();
+      };
+    });
+
+    const slicerCcToggle = document.getElementById('l97-slicer-cc-toggle');
+    if (slicerCcToggle) slicerCcToggle.onclick = () => { state.crossCheckOnly = !state.crossCheckOnly; render(); };
+
+    root.querySelectorAll('.l97-slicer-copy').forEach(btn => {
+      btn.onclick = async e => {
+        e.stopPropagation();
+        e.preventDefault();
+        const val = btn.getAttribute('data-copy') || '';
+        const kind = btn.getAttribute('data-kind') || '';
+        if (!val) return;
+        let ok = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(val);
+            ok = true;
+          }
+        } catch (_) {}
+        if (!ok) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (_) {}
+        }
+        if (ok) {
+          if (kind === 'ser' && !state.copiedSerials.includes(val)) state.copiedSerials.push(val);
+          if (kind === 'ind' && !state.copiedIndivids.includes(val)) state.copiedIndivids.push(val);
+          window.showToast?.(`Kopierat: ${val}`);
+          render();
+        }
       };
     });
 
