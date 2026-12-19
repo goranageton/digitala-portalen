@@ -270,6 +270,12 @@
                 <span class="truncate">Rekond</span>
               </span>
             </button>
+            <button type="button" onclick="switchTab('lager97')" id="tab-lager97" class="st-nav-item">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-solid fa-warehouse st-nav-icon"></i>
+                <span class="truncate">Lager 97</span>
+              </span>
+            </button>
             <button type="button" onclick="switchTab('garanti')" id="tab-garanti" class="st-nav-item">
               <span class="flex items-center gap-2.5 min-w-0">
                 <i class="fa-solid fa-shield-halved st-nav-icon"></i>
@@ -1033,6 +1039,11 @@
     <!-- ==================== VY: PÅGÅENDE AKTIVITETER ==================== -->
     <section id="view-aktiviteter" class="hidden space-y-4">
       <div id="aktiviteter-root"></div>
+    </section>
+
+    <!-- ==================== VY: LAGER 97 ==================== -->
+    <section id="view-lager97" class="hidden space-y-3.5">
+      <div id="lager97-root"></div>
     </section>
 
     <!-- Compact Modal för Korskoll-detalj i Rekond / Lager 81 -->
@@ -3211,6 +3222,7 @@
       guides: { title: 'Lathundar & Guider', subtitle: 'Steg-för-steg-instruktioner, rutiner och dokument.' },
       notes: { title: 'Anteckningar & Larm', subtitle: 'Kom-ihåg-listor och tidsstyrda påminnelser.' },
       inventory: { title: 'Rekond & reservdelar', subtitle: 'Avprickning av enheter mot systemdata, Lager 81 och reservdelsåtgång.' },
+      lager97: { title: 'Lager 97', subtitle: 'Avprickning av enheter mot systemdata – Lager 97' },
       garanti: { title: 'Garantiärenden', subtitle: 'Spårning av garantiutbyten, RMA-listor och ersättningsenheter.' },
       evondosLicens: { title: 'Evondos Licens', subtitle: 'Licensplanering' },
       evondosGaranti: { title: 'Evondos Garantiflöde', subtitle: 'Realtidsärenden mot separat Firebase (evondosApp)' },
@@ -3334,7 +3346,7 @@
       if (pageTitle) pageTitle.textContent = meta.title;
       if (pageSubtitle) pageSubtitle.textContent = meta.subtitle;
 
-      ['links', 'guides', 'notes', 'inventory', 'garanti', 'evondosLicens', 'evondosGaranti', 'rekondCount', 'lagerkontroll', 'aktiviteter', 'convert', 'game'].forEach(t => {
+      ['links', 'guides', 'notes', 'inventory', 'lager97', 'garanti', 'evondosLicens', 'evondosGaranti', 'rekondCount', 'lagerkontroll', 'aktiviteter', 'convert', 'game'].forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const btn = document.getElementById(`tab-${t}`);
         if (!view || !btn) return;
@@ -3344,6 +3356,8 @@
           btn.setAttribute('aria-current', 'page');
           if (t === 'inventory') {
             setTimeout(() => document.getElementById('inv-scan-input')?.focus(), 80);
+          } else if (t === 'lager97') {
+            window.portalLager97?.onTabActivated();
           } else if (t === 'garanti') {
             window.portalGaranti?.render();
             setTimeout(() => document.getElementById('garanti-scan-input')?.focus(), 80);
@@ -10145,6 +10159,9 @@
 
   <!-- ==================== PÅGÅENDE AKTIVITETER & KORSKOLL ==================== -->
   <script src="aktiviteter/aktiviteter.js"></script>
+
+  <!-- ==================== LAGER 97 ==================== -->
+  <script src="lager97/lager97.js"></script>
 
   <!-- ==================== EVONDOS GARANTIFLÖDE (SEPARAT FIREBASE) ==================== -->
   <script type="module" src="evondos-garanti/evondos-garanti.js"></script>
