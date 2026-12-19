@@ -521,18 +521,11 @@
                   ? '<span class="text-amber-300 ml-1">· <i class="fa-solid fa-spinner fa-spin mr-1"></i>Synkar...</span>'
                   : (state.supabaseStatus === 'error' || state.supabaseStatus === 'offline')
                     ? `<span class="text-rose-300 ml-1">· ⚠️ ${esc(state.supabaseError)}</span>`
-                    : state.lastSyncLabel
-                      ? `<span class="text-emerald-300 ml-1">· ✓ ${esc(state.lastSyncLabel)}</span>`
-                      : ''}
+                    : ''}
               </p>
             </div>
           </div>
           <div class="relative z-10 flex flex-wrap items-center gap-2 pointer-events-auto">
-            <button id="akt-btn-sync" type="button" onclick="window.portalAktiviteter.syncNow()" ${state.loading ? 'disabled' : ''}
-              class="px-3 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] disabled:opacity-60 text-zinc-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5">
-              <i class="fa-solid fa-arrows-rotate ${state.loading ? 'fa-spin text-amber-300' : ''}"></i>
-              <span>${state.loading ? 'Synkar...' : (state.lastSyncLabel || 'Synka')}</span>
-            </button>
             <button id="akt-btn-new" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs cursor-pointer">
               <i class="fa-solid fa-plus mr-1.5"></i>Ny aktivitet
             </button>
