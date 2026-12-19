@@ -518,14 +518,20 @@
     return { items: [], status: 'loading', error: '' };
   }
 
-  function crossCheckWarehouse(enriched, sourceItems, prefix, label) {
+  function crossCheckWarehouse(enriched, sourceItems, prefix, label, expectedLagerCode) {
     const statusKey = prefix + 'Status';
     const reasonKey = prefix + 'Reason';
-    const entries = (sourceItems || []).map((item, idx) => {
+    const entries = [];
+    (sourceItems || []).forEach((item, idx) => {
+      const rawLager = cleanL81Code(item?.lager);
+      // Om raden uttryckligen tillhör ett annat lager (t.ex. 97 i Rekond-fil eller 81 i Lager 97-fil), hoppa över den
+      if (rawLager && expectedLagerCode && (rawLager === '81' || rawLager === '97') && rawLager !== expectedLagerCode) {
+        return;
+      }
       const rawInd = String(item?.individ || '').trim();
       const rawSer = String(item?.serienummer || '').trim();
       const rawArt = String(item?.artikel || '').trim();
-      return {
+      entries.push({
         idx,
         rawInd,
         rawSer,
@@ -533,7 +539,7 @@
         ind: cleanL81Code(rawInd),
         ser: cleanL81Code(rawSer),
         art: cleanL81Code(rawArt)
-      };
+      });
     });
 
     const byInd = new Map();
@@ -655,14 +661,14 @@
     const enriched = state.records.map(r => enrichCrystalRecord(r, yearStr));
     const l81Src = getLager81Source();
     if (l81Src.status === 'loading') ensureLager81Loaded();
-    const l81Res = crossCheckWarehouse(enriched, l81Src.items, 'lager81', 'Lager 81');
+    const l81Res = crossCheckWarehouse(enriched, l81Src.items, 'lager81', 'Lager 81', '81');
     state._lastL81MissingEntries = l81Res.missingInCrystalEntries;
     state._lastL81SourceStatus = l81Src.status;
     state._lastL81SourceError = l81Src.error;
 
     const l97Src = getLager97Source();
     if (l97Src.status === 'loading') ensureLager97Loaded();
-    const l97Res = crossCheckWarehouse(enriched, l97Src.items, 'lager97', 'Lager 97');
+    const l97Res = crossCheckWarehouse(enriched, l97Src.items, 'lager97', 'Lager 97', '97');
     state._lastL97MissingEntries = l97Res.missingInCrystalEntries;
     state._lastL97SourceStatus = l97Src.status;
     state._lastL97SourceError = l97Src.error;
@@ -2369,10 +2375,14 @@
                       </td>
                       <td class="px-3 py-2 align-top text-zinc-300 whitespace-nowrap">
                         <div>${esc(r.individstatus || '–')}</div>
-                        ${r.lager81Status === 'EXACT' ? '<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">📍 Lager 81</span></div>' : ''}
-                        ${r.lager81Status === 'MISMATCH' ? `<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35" title="${esc(r.lager81Reason)}">⚠️ Avvikelse Lager 81</span></div>` : ''}
-                        ${r.lager97Status === 'EXACT' ? '<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/35">📍 Lager 97</span></div>' : ''}
-                        ${r.lager97Status === 'MISMATCH' ? `<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35" title="${esc(r.lager97Reason)}">⚠️ Avvikelse Lager 97</span></div>` : ''}
+                        ${(r.lager81Status !== 'NONE' && r.lager97Status !== 'NONE')
+                          ? `<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/40" title="Enheten finns i både Lager 81-listan och Lager 97-listan. En av listorna behöver uppdateras.">⚠️ Konflikt: både 81 &amp; 97</span></div>`
+                          : `
+                            ${r.lager81Status === 'EXACT' ? '<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35">📍 Lager 81</span></div>' : ''}
+                            ${r.lager81Status === 'MISMATCH' ? `<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35" title="${esc(r.lager81Reason)}">⚠️ Avvikelse Lager 81</span></div>` : ''}
+                            ${r.lager97Status === 'EXACT' ? '<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/35">📍 Lager 97</span></div>' : ''}
+                            ${r.lager97Status === 'MISMATCH' ? `<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/35" title="${esc(r.lager97Reason)}">⚠️ Avvikelse Lager 97</span></div>` : ''}
+                          `}
                       </td>
                       <td class="px-3 py-2 align-top font-mono whitespace-nowrap ${r.restvarde > 0 && r.isScrapped ? 'text-rose-300 font-bold' : 'text-zinc-200'}">${fmtKr(r.restvarde)}</td>
                       <td class="px-3 py-2 align-top font-mono text-zinc-400 whitespace-nowrap">${fmtKr(r.anskaffningsvarde)}</td>
