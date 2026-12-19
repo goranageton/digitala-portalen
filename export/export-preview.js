@@ -12,8 +12,18 @@
     onClose: null
   };
 
+  let _decodeTa = null;
+  function decodeHtmlEntities(val) {
+    const s = String(val == null ? '' : val);
+    if (!s || s.indexOf('&') === -1) return s;
+    if (typeof document === 'undefined') return s;
+    if (!_decodeTa) _decodeTa = document.createElement('textarea');
+    _decodeTa.innerHTML = s;
+    return _decodeTa.value;
+  }
+
   function escapeHtml(val) {
-    return String(val == null ? '' : val)
+    return decodeHtmlEntities(val)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -46,7 +56,7 @@
   function normalizeSheets(rawSheets) {
     return (rawSheets || []).map(function (sheet, idx) {
       const headers = Array.isArray(sheet.headers) ? sheet.headers.map(function (h, i) {
-        return String(h != null && h !== '' ? h : ('Kolumn ' + (i + 1)));
+        return decodeHtmlEntities(h != null && h !== '' ? h : ('Kolumn ' + (i + 1)));
       }) : [];
       const rows = Array.isArray(sheet.rows) ? sheet.rows : [];
       const colWidths = Array.isArray(sheet.colWidths) ? sheet.colWidths : [];
@@ -75,7 +85,7 @@
       title: options.title || 'Förhandsvisning',
       fileName: options.fileName || ('export_' + new Date().toISOString().slice(0, 10) + '.xlsx'),
       sheets: normalizeSheets(options.sheets),
-      activeSheetIdx: 0,
+      activeSheetIdx: typeof options.activeSheetIdx === 'number' ? options.activeSheetIdx : 0,
       onExported: typeof options.onExported === 'function' ? options.onExported : null,
       onClose: typeof options.onClose === 'function' ? options.onClose : null
     };
@@ -164,7 +174,8 @@
       sheet.rows.forEach(function (row) {
         aoa.push(cols.map(function (cIdx) {
           const val = row[cIdx];
-          return val == null ? '' : val;
+          if (val == null) return '';
+          return typeof val === 'string' ? decodeHtmlEntities(val) : val;
         }));
       });
 

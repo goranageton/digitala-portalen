@@ -1681,6 +1681,165 @@
     renderPreview();
   }
 
+  function decodeExportText(val) {
+    const s = String(val == null ? '' : val);
+    if (!s || s.indexOf('&') === -1 || typeof document === 'undefined') return s;
+    const ta = document.createElement('textarea');
+    ta.innerHTML = s;
+    return ta.value;
+  }
+
+  function openExcelExportPreview() {
+    const enriched = getEnrichedRecords();
+    const filtered = getFilteredRecords(enriched);
+    const selArts = state.filters.selectedArticles || [];
+    const artBase = selArts.length > 0
+      ? enriched.filter(r => selArts.includes(r.artikel || '–'))
+      : enriched;
+    const normSt = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const formatLagerCell = st => st === 'EXACT' ? 'Ja' : st === 'MISMATCH' ? 'Avvikelse' : 'Nej';
+
+    const headers = [
+      'Individ', 'Artikel', 'Artikel benämning', 'Serienr', 'ISOkod',
+      'Anskaffningsdatum', 'Inköpspris', 'Anskaffningsvärde', 'Skrotningsdatum',
+      'Avskrivningsregel', 'Avvikande avskrivningsregel', 'Individstatus',
+      'Artikel status', 'Skrotningskod', 'Restvärde', 'Artikel ansvar',
+      'Lager 81', 'Lager 97'
+    ];
+    const colWidths = [16, 12, 34, 16, 14, 16, 14, 18, 16, 18, 22, 24, 16, 26, 15, 18, 12, 12];
+    const toRawRows = list => list.map(r => [
+      decodeExportText(r.individ || ''),
+      decodeExportText(r.artikel || ''),
+      decodeExportText(r.benamning || ''),
+      decodeExportText(r.serienr || ''),
+      decodeExportText(r.isokod || ''),
+      decodeExportText(r.anskaffningsdatum || ''),
+      r.inkopspris || 0,
+      r.anskaffningsvarde || 0,
+      decodeExportText(r.skrotningsdatum || ''),
+      decodeExportText(r.avskrivningsregel || ''),
+      decodeExportText(r.avvikandeAvskrivningsregel || ''),
+      decodeExportText(r.individstatus || ''),
+      decodeExportText(r.artikelstatus || ''),
+      decodeExportText(r.skrotningskod || EJ_SKROTAD),
+      r.restvarde || 0,
+      decodeExportText(r.artikelAnsvar || ''),
+      formatLagerCell(r.lager81Status),
+      formatLagerCell(r.lager97Status)
+    ]);
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const fileName = `crystal_export_${dateStr}.xlsx`;
+    const stats = computeStats(enriched, selArts);
+    const curYear = new Date().getFullYear();
+    const totalComment = stats.allTotal > stats.total
+      ? `Av ${stats.allTotal.toLocaleString('sv-SE')} inlästa rader`
+      : '100 % av inlästa rader';
+
+    const l81NoteParts = ['Matchade mot Rekond → Lager 81'];
+    if (stats.lager81MismatchCount > 0) l81NoteParts.push(`${stats.lager81MismatchCount} avvikelse`);
+    if (stats.lager81MissingInCrystalCount > 0) l81NoteParts.push(`${stats.lager81MissingInCrystalCount} saknas i Crystal`);
+
+    const l97NoteParts = ['Matchade mot Lager 97'];
+    if (stats.lager97MismatchCount > 0) l97NoteParts.push(`${stats.lager97MismatchCount} avvikelse`);
+    if (stats.lager97MissingInCrystalCount > 0) l97NoteParts.push(`${stats.lager97MissingInCrystalCount} saknas i Crystal`);
+
+    const summaryRows = [
+      ['Totalt individer', stats.total, totalComment],
+      ['Skrotade', stats.scrappedCount, `${stats.scrappedPct} % av totalt`],
+      ['Ej skrotade', stats.activeCount, `${stats.activePct} % aktiva`],
+      [`Skrotade i år (${curYear})`, stats.scrappedThisYear, 'Enligt Skrotningsdatum'],
+      ['Restvärde (skrotade)', `${Math.round(stats.scrappedRestvarde).toLocaleString('sv-SE')} kr`, `Historiskt värde: ${Math.round(stats.scrappedAnskaffning).toLocaleString('sv-SE')} kr`],
+      ['Avvikelser', stats.deviations, 'Saknat datum/kod eller aktiv status'],
+      ['På lager', stats.inStockCount, 'Individen finns på lager'],
+      ['Lager 81', stats.lager81ExactCount, l81NoteParts.join(' · ')],
+      ['Lager 97', stats.lager97ExactCount, l97NoteParts.join(' · ')],
+      ['Uthyrd', stats.rentedOutCount, 'Individstatus: Uthyrd']
+    ];
+
+    const sheets = [
+      {
+        name: 'Sammanfattning',
+        headers: ['KPI / Mått', 'Värde', 'Kommentar'],
+        rows: summaryRows,
+        colWidths: [30, 22, 44],
+        included: true
+      },
+      {
+        name: 'Aktuellt urval',
+        headers,
+        rows: toRawRows(filtered),
+        colWidths,
+        included: true
+      },
+      {
+        name: 'Skrotade',
+        headers,
+        rows: toRawRows(artBase.filter(r => r.isScrapped)),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'Ej skrotade',
+        headers,
+        rows: toRawRows(artBase.filter(r => !r.isScrapped)),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'På lager',
+        headers,
+        rows: toRawRows(artBase.filter(r => normSt(r.individstatus) === 'individen finns på lager')),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'Lager 81',
+        headers,
+        rows: toRawRows(artBase.filter(r => r.lager81Status === 'EXACT' || r.lager81Status === 'MISMATCH')),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'Lager 97',
+        headers,
+        rows: toRawRows(artBase.filter(r => r.lager97Status === 'EXACT' || r.lager97Status === 'MISMATCH')),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'Uthyrd',
+        headers,
+        rows: toRawRows(artBase.filter(r => normSt(r.individstatus) === 'uthyrd')),
+        colWidths,
+        included: false
+      },
+      {
+        name: 'Avvikelser',
+        headers,
+        rows: toRawRows(artBase.filter(r => r.isDeviation)),
+        colWidths,
+        included: false
+      }
+    ];
+
+    if (window.portalExportPreview && typeof window.portalExportPreview.open === 'function') {
+      window.portalExportPreview.open({
+        title: 'Förhandsvisning – Individinfo från Crystal',
+        fileName,
+        sheets,
+        activeSheetIdx: 0,
+        onExported: info => window.showToast?.(`Exporterade "${info.fileName}" (${info.sheetCount} blad)!`)
+      });
+      return;
+    }
+
+    exportRecords(filtered, 'Aktuellt_urval', {
+      allTotal: enriched.length,
+      selectedArticles: selArts
+    });
+  }
+
   async function exportRecords(list, labelSuffix, exportOpts = {}) {
     const formatLagerCell = st => st === 'EXACT' ? 'Ja' : st === 'MISMATCH' ? 'Avvikelse' : 'Nej';
     const headers = [
@@ -2168,53 +2327,9 @@
               <i class="fa-solid fa-upload mr-1.5"></i>${state.loading ? 'Läser in...' : 'Importera Crystal-fil'}
               <input id="ci-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
             </label>
-            <div class="relative">
-              <button id="ci-btn-export-toggle" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs cursor-pointer">
-                <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera Excel <i class="fa-solid fa-chevron-down ml-1 text-[10px]"></i>
-              </button>
-              ${state.exportMenuOpen ? `
-                <div class="absolute right-0 mt-1.5 w-72 rounded-xl bg-[#151519] border border-[#36363b] shadow-2xl z-30 py-1.5 text-xs">
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-100 font-semibold flex items-center justify-between gap-2 cursor-pointer" data-exp="CURRENT">
-                    <span>Alla i aktuellt urval</span>
-                    <span class="font-mono text-zinc-400">${filtered.length.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <div class="my-1 border-t border-[#27272c]"></div>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-amber-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="SCRAPPED">
-                    <span>Skrotade</span>
-                    <span class="font-mono text-zinc-400">${stats.scrappedCount.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-emerald-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="ACTIVE">
-                    <span>Ej skrotade</span>
-                    <span class="font-mono text-zinc-400">${stats.activeCount.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-cyan-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="IN_STOCK">
-                    <span>På lager</span>
-                    <span class="font-mono text-zinc-400">${stats.inStockCount.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-amber-200 flex items-center justify-between gap-2 cursor-pointer" data-exp="LAGER81">
-                    <span>📍 Lager 81</span>
-                    <span class="font-mono text-zinc-400">${(stats.lager81ExactCount + stats.lager81MismatchCount).toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-teal-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="LAGER97">
-                    <span>📍 Lager 97</span>
-                    <span class="font-mono text-zinc-400">${(stats.lager97ExactCount + stats.lager97MismatchCount).toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-indigo-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="RENTED_OUT">
-                    <span>Uthyrd</span>
-                    <span class="font-mono text-zinc-400">${stats.rentedOutCount.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-1.5 hover:bg-[#1f1f24] text-rose-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="DEVIATIONS">
-                    <span>Avvikelser</span>
-                    <span class="font-mono text-zinc-400">${stats.deviations.toLocaleString('sv-SE')} st</span>
-                  </button>
-                  <div class="my-1 border-t border-[#27272c]"></div>
-                  <button type="button" class="ci-export-opt w-full text-left px-3.5 py-2 hover:bg-[#1f1f24] text-zinc-300 flex items-center justify-between gap-2 cursor-pointer" data-exp="ALL_RAW">
-                    <span>Alla inlästa rader</span>
-                    <span class="font-mono text-zinc-400">${enriched.length.toLocaleString('sv-SE')} st</span>
-                  </button>
-                </div>
-              ` : ''}
-            </div>
+            <button id="ci-btn-export-excel" type="button" class="px-3.5 py-2 rounded-xl bg-[#111114] border border-[#27272c] hover:bg-[#1f1f24] text-zinc-200 font-semibold text-xs cursor-pointer">
+              <i class="fa-solid fa-file-excel mr-1.5"></i>Exportera Excel
+            </button>
             <button id="ci-btn-pdf-report" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500/15 border border-sky-400/40 hover:bg-sky-500/25 text-sky-200 font-semibold text-xs cursor-pointer">
               <i class="fa-solid fa-file-pdf mr-1.5"></i>Exportera Presentationsrapport (PDF / Utskrift)
             </button>
@@ -2515,78 +2630,10 @@
     const clearBtn = document.getElementById('ci-btn-clear');
     if (clearBtn) clearBtn.onclick = clearDataset;
 
-    const expToggle = document.getElementById('ci-btn-export-toggle');
-    if (expToggle) {
-      expToggle.onclick = e => {
-        e.stopPropagation();
-        state.exportMenuOpen = !state.exportMenuOpen;
-        render();
-      };
+    const expBtn = document.getElementById('ci-btn-export-excel');
+    if (expBtn) {
+      expBtn.onclick = () => openExcelExportPreview();
     }
-
-    root.querySelectorAll('.ci-export-opt').forEach(btn => {
-      btn.onclick = () => {
-        const mode = btn.getAttribute('data-exp') || 'CURRENT';
-        state.exportMenuOpen = false;
-        const enriched = getEnrichedRecords();
-        const selArts = state.filters.selectedArticles || [];
-        const artBase = selArts.length > 0
-          ? enriched.filter(r => selArts.includes(r.artikel || '–'))
-          : enriched;
-        const normSt = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
-
-        let targetList = [];
-        let labelSuffix = 'Aktuellt urval';
-        let slug = '';
-        let exportArts = selArts;
-
-        if (mode === 'CURRENT') {
-          targetList = getFilteredRecords(enriched);
-          labelSuffix = selArts.length ? `Urval (${selArts.join(', ')})` : 'Aktuellt urval';
-          slug = '';
-        } else if (mode === 'ALL_RAW') {
-          targetList = enriched;
-          labelSuffix = 'Alla inlästa';
-          slug = 'alla';
-          exportArts = [];
-        } else if (mode === 'SCRAPPED') {
-          targetList = artBase.filter(r => r.isScrapped);
-          labelSuffix = 'Skrotade';
-          slug = 'skrotade';
-        } else if (mode === 'ACTIVE') {
-          targetList = artBase.filter(r => !r.isScrapped);
-          labelSuffix = 'Ej skrotade';
-          slug = 'ej_skrotade';
-        } else if (mode === 'IN_STOCK') {
-          targetList = artBase.filter(r => normSt(r.individstatus) === 'individen finns på lager');
-          labelSuffix = 'På lager';
-          slug = 'pa_lager';
-        } else if (mode === 'LAGER81') {
-          targetList = artBase.filter(r => r.lager81Status === 'EXACT' || r.lager81Status === 'MISMATCH');
-          labelSuffix = 'Lager 81';
-          slug = 'lager_81';
-        } else if (mode === 'LAGER97') {
-          targetList = artBase.filter(r => r.lager97Status === 'EXACT' || r.lager97Status === 'MISMATCH');
-          labelSuffix = 'Lager 97';
-          slug = 'lager_97';
-        } else if (mode === 'RENTED_OUT') {
-          targetList = artBase.filter(r => normSt(r.individstatus) === 'uthyrd');
-          labelSuffix = 'Uthyrd';
-          slug = 'uthyrd';
-        } else if (mode === 'DEVIATIONS') {
-          targetList = artBase.filter(r => r.isDeviation);
-          labelSuffix = 'Avvikelser';
-          slug = 'avvikelser';
-        }
-
-        exportRecords(targetList, labelSuffix, {
-          slug,
-          allTotal: enriched.length,
-          selectedArticles: exportArts
-        });
-        render();
-      };
-    });
 
     const pdfBtn = document.getElementById('ci-btn-pdf-report');
     if (pdfBtn) {
