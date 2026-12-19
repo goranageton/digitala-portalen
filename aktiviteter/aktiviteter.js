@@ -4,6 +4,23 @@
 
   const CACHE_KEY = 'portal_ongoing_activities_cache_v1';
   const SUPABASE_ROW_ID = 'ongoing_activities';
+  const HJALPMEDEL_CUSTOM_VAL = '__CUSTOM__';
+  const HJALPMEDEL_OPTIONS = [
+    '81549 – Blodtrycksmätare Omron M7 Intelli IT-AFIB inklusive manschett (22-42 cm) och nätadapter',
+    '82469 – Personvåg trådlös dubbelsidig medicinsk golvvåg, Bluetooth',
+    '82730 – A&D 656 automatisk blodtrycksmätare komplett med manschett S, M+L',
+    '83322 – Läkemedelsautomat Evondos E300 med administrationstjänst',
+    '86390 – Mobilt trygghetslarm Pico Pro med halsband',
+    '86391 – Mobilt trygghetslarm Nano 4G bärbar/förberedd för fästanordning',
+    '86392 – Mobilt trygghetslarm Active med armband',
+    '86983 – Digital tillsyn NattUgla Enkel (kamera) inkl fäste, extern antenn',
+    '86991 – Digital tillsyn NattUgla Avancerad (kamera samt sensor) inkl fäste, extern antenn',
+    '87613 – Läkemedelsautomat Evondos Anna med administrationstjänst',
+    '88046 – Mobilt trygghetslarm Active med armband gen 2 med hemmafyr',
+    '89514 – Läkemedelsautomat Dosell version 3.0 med administrationstjänst',
+    '89515 – Läkemedelsautomat Dosell version 3,0',
+    '90341 – Blodtrycksmätare Omron M7 Intelli IT-AFib inklusive manschett (22-42cm) och nätadapter'
+  ];
 
   function esc(val) {
     return String(val ?? '')
@@ -51,6 +68,7 @@
       aktivitetsnummer: '',
       individnummer: '',
       serienummer: '',
+      hjalpmedelSelect: '',
       hjalpmedel: '',
       atgard: '',
       status: 'Påbörjad'
@@ -426,6 +444,7 @@
       aktivitetsnummer: '',
       individnummer: '',
       serienummer: '',
+      hjalpmedelSelect: '',
       hjalpmedel: '',
       atgard: '',
       status: 'Påbörjad'
@@ -435,12 +454,17 @@
   function startEdit(id) {
     const item = state.items.find(x => x.id === id);
     if (!item) return;
+    const hjalpVal = String(item.hjalpmedel || '').trim();
+    const hjalpSelect = !hjalpVal
+      ? ''
+      : (HJALPMEDEL_OPTIONS.includes(hjalpVal) ? hjalpVal : HJALPMEDEL_CUSTOM_VAL);
     state.editingId = id;
     state.formOpen = true;
     state.form = {
       aktivitetsnummer: item.aktivitetsnummer || '',
       individnummer: item.individnummer || '',
       serienummer: item.serienummer || '',
+      hjalpmedelSelect: hjalpSelect,
       hjalpmedel: item.hjalpmedel || '',
       atgard: item.atgard || '',
       status: item.status || 'Påbörjad'
@@ -564,8 +588,15 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <label class="block text-zinc-400 font-semibold mb-1">Hjälpmedel / rubrik</label>
-                <input id="akt-input-hjalp" type="text" value="${esc(state.form.hjalpmedel)}" placeholder="t.ex. Läkemedelsautomat Dosell version 3.0"
-                  class="w-full px-3 py-2 rounded-xl bg-[#070708] border border-[#27272c] text-zinc-100 focus:outline-none focus:border-amber-400" />
+                <select id="akt-input-hjalp-select" class="w-full px-3 py-2 rounded-xl bg-[#070708] border border-[#27272c] text-zinc-100 focus:outline-none focus:border-amber-400">
+                  <option value="" ${!state.form.hjalpmedelSelect ? 'selected' : ''}>Välj hjälpmedel...</option>
+                  ${HJALPMEDEL_OPTIONS.map(opt => `<option value="${esc(opt)}" ${state.form.hjalpmedelSelect === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}
+                  <option value="${HJALPMEDEL_CUSTOM_VAL}" ${state.form.hjalpmedelSelect === HJALPMEDEL_CUSTOM_VAL ? 'selected' : ''}>Annat (skriv själv)...</option>
+                </select>
+                ${state.form.hjalpmedelSelect === HJALPMEDEL_CUSTOM_VAL ? `
+                  <input id="akt-input-hjalp-custom" type="text" value="${esc(state.form.hjalpmedel)}" placeholder="Skriv hjälpmedel / rubrik..."
+                    class="mt-2 w-full px-3 py-2 rounded-xl bg-[#070708] border border-[#27272c] text-zinc-100 focus:outline-none focus:border-amber-400" />
+                ` : ''}
               </div>
               <div>
                 <label class="block text-zinc-400 font-semibold mb-1">Efterfrågad åtgärd (inkl. ev. ärendenummer)</label>
@@ -692,8 +723,25 @@
       bindField('akt-input-nr', 'aktivitetsnummer');
       bindField('akt-input-ind', 'individnummer');
       bindField('akt-input-ser', 'serienummer');
-      bindField('akt-input-hjalp', 'hjalpmedel');
+      bindField('akt-input-hjalp-custom', 'hjalpmedel');
       bindField('akt-input-atgard', 'atgard');
+      const hjalpSelEl = document.getElementById('akt-input-hjalp-select');
+      if (hjalpSelEl) {
+        hjalpSelEl.onchange = e => {
+          const val = e.target.value;
+          state.form.hjalpmedelSelect = val;
+          if (val === HJALPMEDEL_CUSTOM_VAL) {
+            if (HJALPMEDEL_OPTIONS.includes(state.form.hjalpmedel)) {
+              state.form.hjalpmedel = '';
+            }
+            render();
+            setTimeout(() => document.getElementById('akt-input-hjalp-custom')?.focus(), 20);
+          } else {
+            state.form.hjalpmedel = val;
+            render();
+          }
+        };
+      }
       const stEl = document.getElementById('akt-input-status');
       if (stEl) stEl.onchange = e => { state.form.status = e.target.value; };
       form.onsubmit = saveFormActivity;
