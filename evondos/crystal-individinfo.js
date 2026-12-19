@@ -610,7 +610,7 @@
       const p = JSON.parse(raw);
       if (typeof p.statsOpen === 'boolean') state.statsOpen = p.statsOpen;
       if (p.statsMetric) state.statsMetric = p.statsMetric;
-      if (Number(p.pageSize) >= 25) state.pageSize = Number(p.pageSize);
+      if ([10, 15, 25, 50, 100, 200].includes(Number(p.pageSize))) state.pageSize = Number(p.pageSize);
     } catch (_) {}
   }
 
@@ -2402,7 +2402,7 @@
             </div>
             <div class="flex items-center gap-2">
               <select id="ci-page-size" class="px-2 py-1 rounded-lg bg-[#070708] border border-[#27272c] text-xs text-zinc-100">
-                ${[50, 100, 200].map(n => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n} rader/sida</option>`).join('')}
+                ${[10, 15, 25, 50, 100, 200].map(n => `<option value="${n}" ${state.pageSize === n ? 'selected' : ''}>${n} rader/sida</option>`).join('')}
               </select>
               <button id="ci-page-prev" type="button" ${state.page <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-[#151519] border border-[#27272c] disabled:opacity-40">←</button>
               <span class="font-mono text-zinc-200">${state.page} / ${totalPages}</span>
